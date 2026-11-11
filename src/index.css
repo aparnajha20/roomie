@@ -1,0 +1,66 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+    background-color: #FDFBF9;
+    color: #18181B;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: 'DM Sans', 'Plus Jakarta Sans', system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+}
+
+/* Modern Web Guidance: light-dismiss-a-dialog backdrop styling */
+dialog::backdrop {
+  background-color: rgba(24, 24, 27, 0.55);
+  backdrop-filter: blur(4px);
+}
+
+/* Modern Web Guidance: validate-input-after-interaction (:user-invalid & fallback) */
+.roomie-field .error-msg {
+  display: none;
+  color: #d93025;
+  font-size: 0.8125rem;
+  margin-top: 0.35rem;
+  font-weight: 500;
+}
+
+.roomie-field input:is(:user-invalid, .user-invalid-fallback),
+.roomie-field select:is(:user-invalid, .user-invalid-fallback),
+.roomie-field textarea:is(:user-invalid, .user-invalid-fallback) {
+  border-color: #d93025 !important;
+  background-color: #fce8e6 !important;
+}
+
+.roomie-field input:is(:user-invalid, .user-invalid-fallback) + .error-msg,
+.roomie-field select:is(:user-invalid, .user-invalid-fallback) + .error-msg,
+.roomie-field textarea:is(:user-invalid, .user-invalid-fallback) + .error-msg {
+  display: block;
+}
+
+.roomie-field input:user-valid {
+  border-color: #188038;
+}
+
+.roomie-field:has(input:user-invalid) .rules-list {
+  color: #d93025;
+  font-weight: 600;
+}
+
+/* Visually hidden utility for ARIA polite live region announcer */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
