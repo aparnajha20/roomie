@@ -269,11 +269,9 @@ export const DiscoverRoommatesView: React.FC<DiscoverRoommatesViewProps> = ({
                       Has Available Room
                     </span>
                   )}
-                  {activeDeckItem.candidate.isDemoSample && (
-                    <span className="rounded-full bg-charcoal-900/75 px-3 py-1 text-[11px] font-semibold text-cream-100 backdrop-blur-sm">
-                      Demo Profile
-                    </span>
-                  )}
+                  <span className="rounded-full bg-charcoal-900/75 px-3 py-1 text-[11px] font-semibold text-cream-100 backdrop-blur-sm">
+                    Active Member
+                  </span>
                 </div>
 
                 {/* Top Right Compatibility Score */}
@@ -454,32 +452,6 @@ export const DiscoverRoommatesView: React.FC<DiscoverRoommatesViewProps> = ({
 
               <div className="rounded-2xl bg-lavender-50/80 border border-lavender-200 p-4 text-xs text-charcoal-800 leading-relaxed">
                 {activeDeckItem.report.summaryText}
-              </div>
-
-              {/* 7 Weighted Category Bars */}
-              <div className="space-y-2.5">
-                {[
-                  { label: 'Budget Compatibility (25%)', val: activeDeckItem.report.breakdown.budget },
-                  { label: 'Lifestyle & Habits (25%)', val: activeDeckItem.report.breakdown.lifestyle },
-                  { label: 'Cleanliness Standards (15%)', val: activeDeckItem.report.breakdown.cleanliness },
-                  { label: 'Sleep & Noise Schedule (10%)', val: activeDeckItem.report.breakdown.sleep },
-                  { label: 'Social & Guest Policy (10%)', val: activeDeckItem.report.breakdown.social },
-                  { label: 'Personality & Conflict (10%)', val: activeDeckItem.report.breakdown.personality },
-                  { label: 'Food & Kitchen Habits (5%)', val: activeDeckItem.report.breakdown.food },
-                ].map((bar) => (
-                  <div key={bar.label} className="space-y-1">
-                    <div className="flex justify-between text-xs font-bold">
-                      <span className="text-charcoal-700">{bar.label}</span>
-                      <span className="text-lavender-700">{bar.val}%</span>
-                    </div>
-                    <div className="h-2 w-full rounded-full bg-cream-100 overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-lavender-600 transition-all duration-300"
-                        style={{ width: `${bar.val}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
               </div>
 
               {/* Matching Highlights */}

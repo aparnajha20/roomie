@@ -12,10 +12,14 @@ import {
   BarChart3,
   Save,
   Lock,
+  Upload,
+  Camera,
+  Star,
 } from 'lucide-react';
 import { PropertyListing, SafetyReport, UserProfile } from '../types/roomie';
 import { QUIZ_QUESTIONS } from '../data/quizQuestions';
 import { SUPPORTED_CITIES } from '../data/demoData';
+import { readMultipleImageFiles } from '../lib/imageUpload';
 
 interface MyProfileViewProps {
   currentUser: UserProfile;
@@ -35,6 +39,16 @@ export const MyProfileView: React.FC<MyProfileViewProps> = ({
   const [savedBanner, setSavedBanner] = useState(false);
   const [otpPhoneInput, setOtpPhoneInput] = useState('+91 98765 43210');
   const [otpSent, setOtpSent] = useState(false);
+
+  const handleUploadUserPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const uploaded = await readMultipleImageFiles(e.target.files);
+    if (uploaded.length > 0) {
+      onUpdateUser({ photos: [...uploaded, ...currentUser.photos] });
+      setSavedBanner(true);
+      setTimeout(() => setSavedBanner(false), 2500);
+    }
+    e.target.value = '';
+  };
 
   const answeredCount = QUIZ_QUESTIONS.filter((q) => Boolean(currentUser.quizAnswers[q.id])).length;
   const profileCompletion = Math.min(
@@ -59,11 +73,22 @@ export const MyProfileView: React.FC<MyProfileViewProps> = ({
       <div className="rounded-3xl border border-cream-200 bg-white p-6 shadow-soft space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <img
-              src={currentUser.photos[0]}
-              alt={currentUser.fullName}
-              className="h-20 w-20 rounded-3xl object-cover border-2 border-lavender-500"
-            />
+            <label className="relative cursor-pointer group shrink-0" title="Click to upload your own profile photo">
+              <img
+                src={currentUser.photos[0]}
+                alt={currentUser.fullName}
+                className="h-20 w-20 rounded-3xl object-cover border-2 border-lavender-500 group-hover:opacity-85 transition"
+              />
+              <span className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full bg-lavender-600 text-white shadow-md">
+                <Camera className="h-3.5 w-3.5" />
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleUploadUserPhotos}
+                className="hidden"
+              />
+            </label>
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-2xl font-extrabold text-charcoal-900">
@@ -89,7 +114,7 @@ export const MyProfileView: React.FC<MyProfileViewProps> = ({
                   onClick={onOpenQuiz}
                   className="text-xs font-bold text-charcoal-900 underline hover:text-lavender-600"
                 >
-                  Edit 55 Quiz Answers ({answeredCount}/55) →
+                  Edit 8 Essential Quiz Answers ({answeredCount}/{QUIZ_QUESTIONS.length}) →
                 </button>
               </div>
             </div>
@@ -330,11 +355,53 @@ export const MyProfileView: React.FC<MyProfileViewProps> = ({
         <div className="lg:col-span-4 space-y-6">
           {/* Multiple Photographs Gallery */}
           <div className="rounded-3xl border border-cream-200 bg-white p-6 shadow-soft space-y-4">
-            <h3 className="text-sm font-extrabold text-charcoal-900">Profile Photographs ({currentUser.photos.length})</h3>
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-charcoal-900">
+                Your Profile Pictures ({currentUser.photos.length})
+              </h3>
+              <span className="text-[11px] font-semibold text-lavender-600">JPG / PNG / WebP</span>
+            </div>
+
+            {/* Direct Device File Upload Button */}
+            <label className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-lavender-300 bg-lavender-50/70 py-3.5 px-4 text-xs font-extrabold text-lavender-800 hover:bg-lavender-100/80 transition">
+              <Upload className="h-4 w-4 text-lavender-600" />
+              <span>Upload Your Own Pictures from Device</span>
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={handleUploadUserPhotos}
+                className="hidden"
+              />
+            </label>
+
             <div className="grid grid-cols-2 gap-3">
               {currentUser.photos.map((url, idx) => (
-                <div key={idx} className="relative group rounded-2xl overflow-hidden h-28 border border-cream-200">
+                <div
+                  key={idx}
+                  className={`relative group rounded-2xl overflow-hidden h-28 border-2 ${
+                    idx === 0 ? 'border-lavender-600' : 'border-cream-200'
+                  }`}
+                >
                   <img src={url} alt={`Profile ${idx + 1}`} className="h-full w-full object-cover" />
+                  {idx === 0 ? (
+                    <span className="absolute bottom-1.5 left-1.5 rounded-full bg-lavender-600/90 px-2 py-0.5 text-[10px] font-bold text-white">
+                      Main Photo
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const chosen = currentUser.photos[idx];
+                        const rest = currentUser.photos.filter((_, i) => i !== idx);
+                        onUpdateUser({ photos: [chosen, ...rest] });
+                      }}
+                      className="absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 rounded-full bg-charcoal-900/80 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-lavender-600"
+                    >
+                      <Star className="h-2.5 w-2.5" />
+                      Set Main
+                    </button>
+                  )}
                   {currentUser.photos.length > 1 && (
                     <button
                       type="button"
@@ -356,7 +423,7 @@ export const MyProfileView: React.FC<MyProfileViewProps> = ({
                 type="url"
                 value={newPhotoUrl}
                 onChange={(e) => setNewPhotoUrl(e.target.value)}
-                placeholder="Paste image URL..."
+                placeholder="Or paste an image URL..."
                 className="flex-1 rounded-xl border border-cream-300 px-3 py-2 text-xs"
               />
               <button

@@ -7,7 +7,6 @@ import {
   Lock,
   Layers,
   Play,
-  Save,
   SkipForward,
   Check,
 } from 'lucide-react';
@@ -29,9 +28,8 @@ export const PersonalityQuizView: React.FC<PersonalityQuizViewProps> = ({
   onUpdatePrivacy,
   onFinishQuiz,
 }) => {
-  const [viewMode, setViewMode] = useState<'conversational' | 'category'>('conversational');
+  const [viewMode, setViewMode] = useState<'conversational' | 'all'>('conversational');
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [activeCategoryId, setActiveCategoryId] = useState(1);
   const [savedNotice, setSavedNotice] = useState(false);
 
   const totalQuestions = QUIZ_QUESTIONS.length;
@@ -51,21 +49,8 @@ export const PersonalityQuizView: React.FC<PersonalityQuizViewProps> = ({
     if (autoAdvance && currentIndex < totalQuestions - 1) {
       setTimeout(() => {
         setCurrentIndex((i) => Math.min(totalQuestions - 1, i + 1));
-      }, 180);
+      }, 160);
     }
-  };
-
-  const handleMultiToggle = (qId: string, option: string) => {
-    const current = Array.isArray(answers[qId]) ? (answers[qId] as string[]) : [];
-    const next = current.includes(option)
-      ? current.filter((item) => item !== option)
-      : [...current, option];
-    onUpdateAnswer(qId, next);
-  };
-
-  const triggerSaveToast = () => {
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2500);
   };
 
   return (
@@ -76,13 +61,13 @@ export const PersonalityQuizView: React.FC<PersonalityQuizViewProps> = ({
           <div>
             <div className="inline-flex items-center gap-2 rounded-full bg-lavender-50 px-3 py-1 text-xs font-bold text-lavender-700 border border-lavender-200">
               <Sparkles className="h-3.5 w-3.5" />
-              <span>55-Question Roommate Compatibility Engine</span>
+              <span>Quick 8-Question Essential Roommate Check (Under 45 Seconds)</span>
             </div>
             <h1 className="mt-2 text-2xl sm:text-3xl font-extrabold text-charcoal-900">
-              Lifestyle & Personality Questionnaire
+              Only the Essentials That Actually Matter
             </h1>
             <p className="text-xs sm:text-sm text-charcoal-600 mt-0.5">
-              Every answer updates your live compatibility score across all roommates in real time.
+              No life story required — just your budget, sleep schedule, cleanliness, food, and guest boundaries.
             </p>
           </div>
 
@@ -98,29 +83,29 @@ export const PersonalityQuizView: React.FC<PersonalityQuizViewProps> = ({
                 }`}
               >
                 <Play className="h-3.5 w-3.5" />
-                Step-by-Step Card
+                One-by-One
               </button>
               <button
                 type="button"
-                onClick={() => setViewMode('category')}
+                onClick={() => setViewMode('all')}
                 className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 transition ${
-                  viewMode === 'category'
+                  viewMode === 'all'
                     ? 'bg-white text-charcoal-900 shadow-sm'
                     : 'text-charcoal-600'
                 }`}
               >
                 <Layers className="h-3.5 w-3.5" />
-                All 10 Categories
+                View All 8 at Once
               </button>
             </div>
 
             <button
               type="button"
-              onClick={triggerSaveToast}
-              className="inline-flex items-center gap-1.5 rounded-2xl border border-cream-300 bg-white px-4 py-2.5 text-xs font-bold text-charcoal-800 hover:bg-cream-100 transition"
+              onClick={onFinishQuiz}
+              className="inline-flex items-center gap-1.5 rounded-2xl bg-lavender-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-lavender-700 transition"
             >
-              <Save className="h-3.5 w-3.5 text-lavender-600" />
-              Save Progress
+              <SkipForward className="h-3.5 w-3.5" />
+              Skip Straight to Matches →
             </button>
           </div>
         </div>
@@ -129,11 +114,9 @@ export const PersonalityQuizView: React.FC<PersonalityQuizViewProps> = ({
         <div className="mt-5 space-y-2">
           <div className="flex items-center justify-between text-xs font-bold">
             <span className="text-charcoal-700">
-              Answered {answeredCount} of {totalQuestions} questions ({completionPct}%)
+              Answered {answeredCount} of {totalQuestions} essential questions ({completionPct}%)
             </span>
-            <span className="text-lavender-700">
-              Category {viewMode === 'conversational' ? currentCategory.id : activeCategoryId} of 10
-            </span>
+            <span className="text-lavender-700">{currentCategory.title}</span>
           </div>
           <div className="h-2.5 w-full rounded-full bg-cream-100 overflow-hidden">
             <div
@@ -143,89 +126,58 @@ export const PersonalityQuizView: React.FC<PersonalityQuizViewProps> = ({
           </div>
         </div>
 
-        {/* Category Pills Bar */}
-        <div className="mt-4 flex items-center gap-2 overflow-x-auto pb-1">
-          {QUIZ_CATEGORIES.map((cat) => {
-            const catQuestions = QUIZ_QUESTIONS.filter((q) => q.categoryId === cat.id);
-            const catAnswered = catQuestions.filter((q) => Boolean(answers[q.id])).length;
-            const isActive =
-              viewMode === 'conversational'
-                ? currentQuestion.categoryId === cat.id
-                : activeCategoryId === cat.id;
-
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => {
-                  if (viewMode === 'conversational') {
-                    const firstIdx = QUIZ_QUESTIONS.findIndex((q) => q.categoryId === cat.id);
-                    if (firstIdx >= 0) setCurrentIndex(firstIdx);
-                  } else {
-                    setActiveCategoryId(cat.id);
-                  }
-                }}
-                className={`shrink-0 rounded-2xl px-3.5 py-2 text-xs font-bold transition flex items-center gap-2 border ${
-                  isActive
-                    ? 'bg-charcoal-900 text-white border-charcoal-900'
-                    : 'bg-cream-50 text-charcoal-700 border-cream-200 hover:bg-cream-100'
-                }`}
-              >
-                <span>
-                  {cat.id}. {cat.badge}
-                </span>
-                <span
-                  className={`rounded-full px-1.5 py-0.5 text-[10px] ${
-                    isActive ? 'bg-white/20 text-white' : 'bg-cream-200 text-charcoal-700'
-                  }`}
-                >
-                  {catAnswered}/{catQuestions.length}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
         {savedNotice && (
           <div className="mt-3 rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs font-bold text-emerald-700 flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4" />
-            <span>Progress saved! Compatibility scores across all profiles have been updated.</span>
+            <span>Saved! Compatibility scores updated.</span>
           </div>
         )}
       </div>
 
-      {/* MODE 1: CONVERSATIONAL SINGLE-QUESTION DATING-APP CARD */}
+      {/* MODE 1: FAST 8-QUESTION CARD */}
       {viewMode === 'conversational' ? (
         <div className="mx-auto max-w-2xl rounded-[2rem] border border-cream-200 bg-white p-6 sm:p-8 shadow-card space-y-6">
           <div className="flex items-center justify-between gap-2">
             <div>
               <span className="text-xs font-extrabold uppercase tracking-wider text-lavender-600">
-                Category {currentCategory.id}: {currentCategory.title}
+                {currentCategory.title}
               </span>
               <p className="text-xs text-charcoal-600">{currentCategory.subtitle}</p>
             </div>
             <span className="shrink-0 rounded-full bg-cream-100 px-3 py-1 text-xs font-extrabold text-charcoal-800">
-              Question {currentQuestion.number} / {totalQuestions}
+              {currentQuestion.number} of {totalQuestions}
             </span>
           </div>
 
+          {/* Step Dots */}
+          <div className="flex gap-1.5">
+            {QUIZ_QUESTIONS.map((q, idx) => (
+              <button
+                key={q.id}
+                type="button"
+                onClick={() => setCurrentIndex(idx)}
+                aria-label={`Go to question ${idx + 1}`}
+                className={`h-2 flex-1 rounded-full transition ${
+                  idx === currentIndex
+                    ? 'bg-lavender-600'
+                    : answers[q.id]
+                    ? 'bg-lavender-200'
+                    : 'bg-cream-200'
+                }`}
+              />
+            ))}
+          </div>
+
           <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <h2 className="text-xl sm:text-2xl font-extrabold text-charcoal-900 leading-snug">
-                {currentQuestion.question}
-              </h2>
-            </div>
-            {currentQuestion.isOptional && (
-              <span className="inline-block rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
-                Optional Fun Prompt — feel free to skip
-              </span>
-            )}
+            <h2 className="text-xl sm:text-2xl font-extrabold text-charcoal-900 leading-snug">
+              {currentQuestion.question}
+            </h2>
             {currentQuestion.isSensitive && (
               <div className="rounded-2xl bg-lavender-50/70 border border-lavender-200 p-3 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2 text-xs text-charcoal-700">
                   <Lock className="h-4 w-4 text-lavender-600 shrink-0" />
                   <span>
-                    <strong>Privacy Control:</strong> Hide my smoking & drinking answers on my public card (still used privately for compatibility).
+                    <strong>Privacy:</strong> Keep smoking/drinking hidden on my public card (still used privately for matching).
                   </span>
                 </div>
                 <input
@@ -238,8 +190,7 @@ export const PersonalityQuizView: React.FC<PersonalityQuizViewProps> = ({
             )}
           </div>
 
-          {/* Options Input Area */}
-          {currentQuestion.type === 'single' && currentQuestion.options && (
+          {currentQuestion.options && (
             <div className="grid grid-cols-1 gap-3">
               {currentQuestion.options.map((opt) => {
                 const selected = answers[currentQuestion.id] === opt;
@@ -270,44 +221,6 @@ export const PersonalityQuizView: React.FC<PersonalityQuizViewProps> = ({
             </div>
           )}
 
-          {currentQuestion.type === 'multi' && currentQuestion.options && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              {currentQuestion.options.map((opt) => {
-                const currentArr = Array.isArray(answers[currentQuestion.id])
-                  ? (answers[currentQuestion.id] as string[])
-                  : [];
-                const selected = currentArr.includes(opt);
-                return (
-                  <button
-                    key={opt}
-                    type="button"
-                    onClick={() => handleMultiToggle(currentQuestion.id, opt)}
-                    className={`rounded-2xl border-2 px-3.5 py-3 text-xs font-bold transition flex items-center justify-between gap-2 ${
-                      selected
-                        ? 'border-lavender-600 bg-lavender-50 text-lavender-900'
-                        : 'border-cream-200 bg-cream-50/50 text-charcoal-700 hover:border-lavender-300'
-                    }`}
-                  >
-                    <span>{opt}</span>
-                    {selected && <Check className="h-3.5 w-3.5 text-lavender-600 shrink-0" />}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {currentQuestion.type === 'text' && (
-            <div>
-              <textarea
-                rows={3}
-                value={String(answers[currentQuestion.id] || '')}
-                onChange={(e) => onUpdateAnswer(currentQuestion.id, e.target.value)}
-                placeholder={currentQuestion.placeholder || 'Write your honest answer...'}
-                className="w-full rounded-2xl border-2 border-cream-200 bg-cream-50/50 p-4 text-sm text-charcoal-900 focus:border-lavender-600 focus:bg-white focus:outline-none"
-              />
-            </div>
-          )}
-
           {/* Navigation Footer */}
           <div className="flex items-center justify-between pt-4 border-t border-cream-200">
             <button
@@ -320,166 +233,73 @@ export const PersonalityQuizView: React.FC<PersonalityQuizViewProps> = ({
               Back
             </button>
 
-            <div className="flex items-center gap-2">
-              {currentQuestion.isOptional && currentIndex < totalQuestions - 1 && (
-                <button
-                  type="button"
-                  onClick={() => setCurrentIndex((i) => Math.min(totalQuestions - 1, i + 1))}
-                  className="inline-flex items-center gap-1 rounded-full px-3.5 py-2.5 text-xs font-semibold text-charcoal-600 hover:bg-cream-100"
-                >
-                  <SkipForward className="h-3.5 w-3.5" />
-                  Skip
-                </button>
-              )}
-
-              {currentIndex < totalQuestions - 1 ? (
-                <button
-                  type="button"
-                  onClick={() => setCurrentIndex((i) => Math.min(totalQuestions - 1, i + 1))}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-charcoal-900 px-6 py-2.5 text-xs font-bold text-white hover:bg-lavender-600 transition"
-                >
-                  <span>Continue</span>
-                  <ArrowRight className="h-4 w-4" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onFinishQuiz}
-                  className="inline-flex items-center gap-2 rounded-full bg-lavender-600 px-6 py-3 text-xs font-bold text-white shadow-md hover:bg-lavender-700 transition"
-                >
-                  <Sparkles className="h-4 w-4" />
-                  <span>Finish & See My Compatible Roommates</span>
-                </button>
-              )}
-            </div>
+            {currentIndex < totalQuestions - 1 ? (
+              <button
+                type="button"
+                onClick={() => setCurrentIndex((i) => Math.min(totalQuestions - 1, i + 1))}
+                className="inline-flex items-center gap-1.5 rounded-full bg-charcoal-900 px-6 py-2.5 text-xs font-bold text-white hover:bg-lavender-600 transition"
+              >
+                <span>Next</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onFinishQuiz}
+                className="inline-flex items-center gap-2 rounded-full bg-lavender-600 px-6 py-3 text-xs font-bold text-white shadow-md hover:bg-lavender-700 transition"
+              >
+                <Sparkles className="h-4 w-4" />
+                <span>Done — See My Compatible Roommates</span>
+              </button>
+            )}
           </div>
         </div>
       ) : (
-        /* MODE 2: CATEGORY-BY-CATEGORY FULL OVERVIEW & QUICK EDITOR */
-        <div className="rounded-3xl border border-cream-200 bg-white p-6 shadow-soft space-y-6">
-          {(() => {
-            const cat = QUIZ_CATEGORIES.find((c) => c.id === activeCategoryId) || QUIZ_CATEGORIES[0];
-            const catQuestions = QUIZ_QUESTIONS.filter((q) => q.categoryId === cat.id);
-            return (
-              <>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-cream-200">
-                  <div>
-                    <span className="text-xs font-bold uppercase tracking-wider text-lavender-600">
-                      Category {cat.id} of 10
-                    </span>
-                    <h2 className="text-xl font-extrabold text-charcoal-900">{cat.title}</h2>
-                    <p className="text-xs text-charcoal-600">{cat.subtitle}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={onFinishQuiz}
-                    className="rounded-full bg-lavender-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-lavender-700 transition self-start"
-                  >
-                    Apply & View Matches →
-                  </button>
+        /* MODE 2: ALL 8 REQUIRED QUESTIONS ON ONE COMPACT SCREEN */
+        <div className="rounded-3xl border border-cream-200 bg-white p-6 shadow-soft space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {QUIZ_QUESTIONS.map((q) => (
+              <div key={q.id} className="rounded-2xl border border-cream-200 bg-cream-50/50 p-4 space-y-3">
+                <h3 className="text-sm font-bold text-charcoal-900">
+                  <span className="text-lavender-600 mr-1.5">{q.number}.</span>
+                  {q.question}
+                </h3>
+                <div className="flex flex-wrap gap-2">
+                  {q.options?.map((opt) => {
+                    const selected = answers[q.id] === opt;
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => {
+                          handleSingleSelect(q.id, opt, false);
+                          setSavedNotice(true);
+                          setTimeout(() => setSavedNotice(false), 1500);
+                        }}
+                        className={`rounded-xl px-3 py-2 text-xs font-bold transition border ${
+                          selected
+                            ? 'bg-lavender-600 text-white border-lavender-600 shadow-sm'
+                            : 'bg-white text-charcoal-700 border-cream-300 hover:border-lavender-400'
+                        }`}
+                      >
+                        {opt}
+                      </button>
+                    );
+                  })}
                 </div>
+              </div>
+            ))}
+          </div>
 
-                <div className="space-y-6">
-                  {catQuestions.map((q) => (
-                    <div key={q.id} className="rounded-2xl border border-cream-200 bg-cream-50/50 p-4 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <h3 className="text-sm font-bold text-charcoal-900">
-                          <span className="text-lavender-600 mr-1.5">Q{q.number}.</span>
-                          {q.question}
-                        </h3>
-                        {q.isOptional && (
-                          <span className="text-[11px] font-semibold text-charcoal-600">Optional</span>
-                        )}
-                      </div>
-
-                      {q.type === 'single' && q.options && (
-                        <div className="flex flex-wrap gap-2">
-                          {q.options.map((opt) => {
-                            const selected = answers[q.id] === opt;
-                            return (
-                              <button
-                                key={opt}
-                                type="button"
-                                onClick={() => handleSingleSelect(q.id, opt, false)}
-                                className={`rounded-xl px-3.5 py-2 text-xs font-bold transition border ${
-                                  selected
-                                    ? 'bg-lavender-600 text-white border-lavender-600 shadow-sm'
-                                    : 'bg-white text-charcoal-700 border-cream-300 hover:border-lavender-400'
-                                }`}
-                              >
-                                {opt}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                      {q.type === 'multi' && q.options && (
-                        <div className="flex flex-wrap gap-2">
-                          {q.options.map((opt) => {
-                            const arr = Array.isArray(answers[q.id]) ? (answers[q.id] as string[]) : [];
-                            const selected = arr.includes(opt);
-                            return (
-                              <button
-                                key={opt}
-                                type="button"
-                                onClick={() => handleMultiToggle(q.id, opt)}
-                                className={`rounded-xl px-3.5 py-2 text-xs font-bold transition border ${
-                                  selected
-                                    ? 'bg-lavender-600 text-white border-lavender-600'
-                                    : 'bg-white text-charcoal-700 border-cream-300 hover:border-lavender-400'
-                                }`}
-                              >
-                                {opt}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                      {q.type === 'text' && (
-                        <input
-                          type="text"
-                          value={String(answers[q.id] || '')}
-                          onChange={(e) => onUpdateAnswer(q.id, e.target.value)}
-                          placeholder={q.placeholder}
-                          className="w-full rounded-xl border border-cream-300 bg-white px-3.5 py-2 text-xs"
-                        />
-                      )}
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex items-center justify-between pt-4 border-t border-cream-200">
-                  <button
-                    type="button"
-                    disabled={activeCategoryId === 1}
-                    onClick={() => setActiveCategoryId((c) => Math.max(1, c - 1))}
-                    className="rounded-full border border-cream-300 bg-white px-4 py-2 text-xs font-bold text-charcoal-700 disabled:opacity-40"
-                  >
-                    ← Previous Category
-                  </button>
-                  {activeCategoryId < 10 ? (
-                    <button
-                      type="button"
-                      onClick={() => setActiveCategoryId((c) => Math.min(10, c + 1))}
-                      className="rounded-full bg-charcoal-900 px-5 py-2 text-xs font-bold text-white"
-                    >
-                      Next Category →
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={onFinishQuiz}
-                      className="rounded-full bg-lavender-600 px-5 py-2 text-xs font-bold text-white"
-                    >
-                      Done — Explore Compatible Roommates
-                    </button>
-                  )}
-                </div>
-              </>
-            );
-          })()}
+          <div className="flex justify-end pt-2">
+            <button
+              type="button"
+              onClick={onFinishQuiz}
+              className="rounded-full bg-lavender-600 px-6 py-3 text-xs font-bold text-white hover:bg-lavender-700 transition"
+            >
+              Save & View Compatible Roommates →
+            </button>
+          </div>
         </div>
       )}
     </div>

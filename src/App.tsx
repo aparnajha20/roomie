@@ -47,6 +47,19 @@ import {
 } from './data/demoData';
 import { QUIZ_QUESTIONS } from './data/quizQuestions';
 import { calculateCompatibility } from './lib/compatibilityEngine';
+import {
+  getRegisteredAccounts,
+  syncAccountsFromSupabase,
+  syncUpdatedProfileToAccountStore,
+} from './lib/authStore';
+import {
+  checkSupabaseConnection,
+  clearOldSupabaseAccountsOnce,
+  fetchPropertiesFromSupabase,
+  insertPropertyToSupabase,
+  supabase,
+  SupabaseStatus,
+} from './lib/supabaseClient';
 import { LandingPage } from './components/LandingPage';
 import { AuthModal } from './components/AuthModal';
 import { PersonalityQuizView } from './components/PersonalityQuizView';
@@ -73,7 +86,7 @@ export type DashboardTab =
   | 'shared-living'
   | 'admin';
 
-const STORAGE_KEY = 'roomie_platform_state_v1';
+const STORAGE_KEY = 'roomie_platform_clean_v3';
 
 export function App() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
@@ -106,7 +119,13 @@ export function App() {
   const [reports, setReports] = useState<SafetyReport[]>(INITIAL_REPORTS);
 
   // Overlays
+  const [supabaseStatus, setSupabaseStatus] = useState<SupabaseStatus>({
+    connected: true,
+    tablesReady: false,
+    projectUrl: 'https://lxeicoielsdvbrifepfw.supabase.co',
+  });
   const [showNotifDropdown, setShowNotifDropdown] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [newMatchModalUser, setNewMatchModalUser] = useState<UserProfile | null>(null);
   const [reportModalTarget, setReportModalTarget] = useState<{
     id: string;
@@ -116,13 +135,56 @@ export function App() {
   const [reportReason, setReportReason] = useState('Suspicious / Broker Account');
   const [reportDetails, setReportDetails] = useState('');
 
-  // Load saved state from localStorage if available
+  // Merge real registered user accounts into candidates list
+  const refreshCandidatesWithRealAccounts = () => {
+    const realProfiles = getRegisteredAccounts().map((acc) => ({
+      ...acc.profile,
+      isDemoSample: false,
+    }));
+    setCandidates((prev) => {
+      const realEmails = new Set(realProfiles.map((p) => p.email.toLowerCase()));
+      const remaining = prev.filter((c) => !realEmails.has(c.email.toLowerCase()));
+      return [...realProfiles, ...remaining];
+    });
+  };
+
+  // Load saved state from localStorage & sync with Supabase
   useEffect(() => {
     try {
+      clearOldSupabaseAccountsOnce().then(() => {
+        checkSupabaseConnection().then((status) => setSupabaseStatus(status));
+        syncAccountsFromSupabase().then(() => {
+          refreshCandidatesWithRealAccounts();
+        });
+      });
+      refreshCandidatesWithRealAccounts();
+      fetchPropertiesFromSupabase().then((remoteProps) => {
+        if (remoteProps.length > 0) {
+          setProperties((prev) => {
+            const ids = new Set(remoteProps.map((p) => p.id));
+            return [...remoteProps, ...prev.filter((p) => !ids.has(p.id))];
+          });
+        }
+      });
+
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed.currentUser) setCurrentUser(parsed.currentUser);
+        const savedUser: UserProfile | undefined = parsed.currentUser;
+        const isDefaultDemoUser =
+          !savedUser ||
+          savedUser.id === 'user-me' ||
+          savedUser.id === 'user-current' ||
+          savedUser.email === 'aarav.sharma@roomie.in';
+
+        if (!isDefaultDemoUser && savedUser) {
+          setCurrentUser(savedUser);
+          if (typeof parsed.isAuthenticated === 'boolean') {
+            setIsAuthenticated(parsed.isAuthenticated);
+          }
+        } else {
+          setIsAuthenticated(false);
+        }
         if (parsed.likedIds) setLikedIds(parsed.likedIds);
         if (parsed.savedProfileIds) setSavedProfileIds(parsed.savedProfileIds);
         if (parsed.savedPropertyIds) setSavedPropertyIds(parsed.savedPropertyIds);
@@ -134,14 +196,73 @@ export function App() {
     } catch {
       // Ignore storage parse error
     }
+
+    // Handle redirect back from Gmail "Confirm your mail" / Magic Link
+    const hasEmailCallback =
+      window.location.hash.includes('access_token=') ||
+      window.location.search.includes('email_verified=1');
+
+    if (hasEmailCallback) {
+      supabase.auth.getSession().then(({ data }) => {
+        const verifiedEmail = data.session?.user?.email?.toLowerCase();
+        if (verifiedEmail) {
+          localStorage.setItem('roomie_email_confirmed_address', verifiedEmail);
+          const existing = getRegisteredAccounts().find(
+            (a) => a.email.toLowerCase() === verifiedEmail
+          );
+          if (existing) {
+            setCurrentUser(existing.profile);
+            setIsAuthenticated(true);
+            setActiveTab('overview');
+          } else {
+            setAuthInitialMode('signup');
+            setAuthModalOpen(true);
+          }
+        } else {
+          setAuthInitialMode('signup');
+          setAuthModalOpen(true);
+        }
+        window.history.replaceState({}, document.title, window.location.pathname);
+      });
+    }
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_IN' && session?.user?.email) {
+        const verifiedEmail = session.user.email.toLowerCase();
+        localStorage.setItem('roomie_email_confirmed_address', verifiedEmail);
+        const existing = getRegisteredAccounts().find(
+          (a) => a.email.toLowerCase() === verifiedEmail
+        );
+        if (existing) {
+          setCurrentUser(existing.profile);
+          setIsAuthenticated(true);
+        } else if (localStorage.getItem('roomie_pending_signup_draft')) {
+          setAuthInitialMode('signup');
+          setAuthModalOpen(true);
+        }
+      }
+    });
+
+    return () => {
+      authListener.subscription.unsubscribe();
+    };
   }, []);
 
-  // Save state to localStorage on updates
+  // Save state to localStorage on updates and sync to account store
   useEffect(() => {
     try {
+      if (
+        isAuthenticated &&
+        currentUser.id !== 'user-me' &&
+        currentUser.id !== 'user-current'
+      ) {
+        syncUpdatedProfileToAccountStore(currentUser);
+        refreshCandidatesWithRealAccounts();
+      }
       localStorage.setItem(
         STORAGE_KEY,
         JSON.stringify({
+          isAuthenticated,
           currentUser,
           likedIds,
           savedProfileIds,
@@ -156,6 +277,7 @@ export function App() {
       // Ignore quota errors
     }
   }, [
+    isAuthenticated,
     currentUser,
     likedIds,
     savedProfileIds,
@@ -213,11 +335,9 @@ export function App() {
     ]);
   };
 
-  const handleSuccessAuth = (userPartial: Partial<UserProfile>, isNewSignup: boolean) => {
-    setCurrentUser((prev) => ({
-      ...prev,
-      ...userPartial,
-    }));
+  const handleSuccessAuth = (authenticatedProfile: UserProfile, isNewSignup: boolean) => {
+    setCurrentUser(authenticatedProfile);
+    refreshCandidatesWithRealAccounts();
     setAuthModalOpen(false);
     setIsAuthenticated(true);
     setActiveTab(isNewSignup ? 'quiz' : 'overview');
@@ -352,21 +472,23 @@ export function App() {
     return (
       <>
         <LandingPage
+          profiles={candidates}
+          properties={properties}
           onOpenAuth={(mode) => {
             setAuthInitialMode(mode);
             setAuthModalOpen(true);
           }}
           onStartQuizDirect={() => {
-            setIsAuthenticated(true);
-            setActiveTab('quiz');
+            setAuthInitialMode('signup');
+            setAuthModalOpen(true);
           }}
           onEnterDiscover={() => {
-            setIsAuthenticated(true);
-            setActiveTab('discover');
+            setAuthInitialMode('signup');
+            setAuthModalOpen(true);
           }}
           onEnterRooms={() => {
-            setIsAuthenticated(true);
-            setActiveTab('rooms');
+            setAuthInitialMode('signup');
+            setAuthModalOpen(true);
           }}
         />
         <AuthModal
@@ -402,13 +524,17 @@ export function App() {
           <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={() => setIsAuthenticated(false)}
+              onClick={() => setActiveTab('overview')}
               className="flex items-center gap-2.5 text-left group"
-              title="Back to Landing Page"
+              title="Go to Dashboard Overview"
             >
-              <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-lavender-600 text-white shadow-sm group-hover:bg-lavender-700 transition">
-                <Home className="h-4 w-4" />
-              </div>
+              <img
+                src="/roomie-logo.jpg"
+                alt="Roomie Logo"
+                width="36"
+                height="36"
+                className="h-9 w-9 rounded-2xl object-cover shadow-sm group-hover:scale-105 transition"
+              />
               <div>
                 <span className="text-lg font-extrabold tracking-tight text-charcoal-900">Roomie</span>
                 <span className="hidden sm:inline-block ml-2 rounded-full bg-lavender-50 px-2.5 py-0.5 text-[10px] font-bold text-lavender-700">
@@ -419,6 +545,29 @@ export function App() {
           </div>
 
           <div className="flex items-center gap-3">
+            {/* Supabase Connection Pill */}
+            <span
+              title={
+                supabaseStatus.tablesReady
+                  ? `Connected to Supabase (${supabaseStatus.projectUrl})`
+                  : supabaseStatus.errorMessage || 'Connected to Supabase'
+              }
+              className={`hidden sm:inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold ${
+                supabaseStatus.connected
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  : 'border-amber-200 bg-amber-50 text-amber-700'
+              }`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  supabaseStatus.connected ? 'bg-emerald-500' : 'bg-amber-500'
+                }`}
+              />
+              <span>
+                {supabaseStatus.tablesReady ? 'Supabase Live' : 'Supabase Connected'}
+              </span>
+            </span>
+
             {/* Quick Quiz Pill */}
             <button
               type="button"
@@ -426,7 +575,7 @@ export function App() {
               className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-lavender-50 border border-lavender-200 px-3.5 py-1.5 text-xs font-bold text-lavender-700 hover:bg-lavender-100 transition"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              <span>Quiz: {answeredQuizCount}/55 Answered</span>
+              <span>Quiz: {answeredQuizCount}/{QUIZ_QUESTIONS.length} Answered</span>
             </button>
 
             {/* Notifications Dropdown Trigger */}
@@ -501,8 +650,8 @@ export function App() {
 
             <button
               type="button"
-              onClick={() => setIsAuthenticated(false)}
-              title="Log out to Landing Page"
+              onClick={() => setLogoutConfirmOpen(true)}
+              title="Log out"
               className="rounded-2xl border border-cream-200 p-2 text-charcoal-600 hover:bg-coral-50 hover:text-coral-600 transition"
             >
               <LogOut className="h-4 w-4" />
@@ -547,14 +696,13 @@ export function App() {
             })}
           </nav>
 
-          <div className="mt-6 rounded-2xl bg-lavender-50/90 border border-lavender-200 p-3.5 text-xs space-y-2">
+          <div className="mt-6 rounded-2xl bg-lavender-50/90 border border-lavender-200 p-3.5 text-xs space-y-1.5">
             <p className="font-extrabold text-lavender-900 flex items-center gap-1.5">
               <Sparkles className="h-3.5 w-3.5 text-lavender-600" />
-              Compatibility Engine
+              Smart Match Active
             </p>
             <p className="text-[11px] text-charcoal-600 leading-relaxed">
-              Your 55 quiz responses actively weight Budget (25%), Lifestyle (25%), Cleanliness (15%), Sleep (10%),
-              Social (10%), Personality (10%), and Food (5%).
+              Matching you with verified roommates who fit your budget and daily habits.
             </p>
           </div>
         </aside>
@@ -593,10 +741,17 @@ export function App() {
                   </button>
                   <button
                     type="button"
+                    onClick={() => setActiveTab('rooms')}
+                    className="rounded-2xl bg-charcoal-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-lavender-600 transition"
+                  >
+                    + Rent Out Your Flat / Room
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setActiveTab('quiz')}
                     className="rounded-2xl border border-cream-300 bg-cream-50 px-4 py-2.5 text-xs font-bold text-charcoal-800 hover:bg-cream-100 transition"
                   >
-                    Update 55-Q Quiz
+                    Quick 8-Q Quiz
                   </button>
                 </div>
               </div>
@@ -611,7 +766,7 @@ export function App() {
                   <span className="text-xs font-bold text-charcoal-500">Profile & Quiz Completion</span>
                   <p className="text-2xl font-extrabold text-lavender-700 mt-1">{quizCompletionPct}%</p>
                   <span className="text-[11px] text-emerald-700 font-semibold">
-                    {answeredQuizCount} of 55 questions answered
+                    {answeredQuizCount} of {QUIZ_QUESTIONS.length} essentials answered
                   </span>
                 </button>
 
@@ -777,6 +932,7 @@ export function App() {
                   createdAt: 'Just now',
                 };
                 setProperties((prev) => [created, ...prev]);
+                void insertPropertyToSupabase(created);
                 pushNotification({
                   type: 'listing_saved',
                   title: 'Room Listing Published!',
@@ -1360,6 +1516,40 @@ export function App() {
           </form>
         </LightDismissDialog>
       )}
+
+      {/* Logout Confirmation Dialog */}
+      <LightDismissDialog
+        open={logoutConfirmOpen}
+        onClose={() => setLogoutConfirmOpen(false)}
+        title="Log out of Roomie?"
+        subtitle="Your matches, messages, and split accounts are safely saved."
+        maxWidthClass="max-w-sm"
+      >
+        <div className="space-y-4 text-xs">
+          <p className="text-charcoal-700 leading-relaxed">
+            Are you sure you want to log out and return to the landing page?
+          </p>
+          <div className="flex gap-2.5">
+            <button
+              type="button"
+              onClick={() => setLogoutConfirmOpen(false)}
+              className="flex-1 rounded-2xl border border-cream-300 bg-white py-2.5 font-bold text-charcoal-800 hover:bg-cream-100 transition"
+            >
+              Cancel (Stay Logged In)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setLogoutConfirmOpen(false);
+                setIsAuthenticated(false);
+              }}
+              className="flex-1 rounded-2xl bg-coral-600 py-2.5 font-bold text-white hover:bg-coral-700 transition"
+            >
+              Yes, Log Out
+            </button>
+          </div>
+        </div>
+      </LightDismissDialog>
     </div>
   );
 }

@@ -333,9 +333,9 @@ export function calculateCompatibility(user: UserProfile, candidate: UserProfile
       ? `You may want to discuss ${conflictingPoints[0].toLowerCase()} before moving in.`
       : `You may want to discuss overnight guests and shared grocery routines before moving in.`;
 
-  const summaryText = `Your compatibility is ${overallScore}%! You both share ${
-    topMatches || 'similar living standards, sleep schedules, and rent expectations'
-  }. ${conflictNote}`;
+  const summaryText = `${overallScore}% Match — Aligned on ${
+    topMatches || 'budget, cleanliness, and sleep schedule'
+  }.`;
 
   return {
     overallScore,
@@ -348,24 +348,21 @@ export function calculateCompatibility(user: UserProfile, candidate: UserProfile
       personality: personalityScore,
       food: foodScore,
     },
-    matchingPoints: matchingPoints.slice(0, 5),
-    conflictingPoints: conflictingPoints.slice(0, 4),
+    matchingPoints: matchingPoints.slice(0, 3),
+    conflictingPoints: conflictingPoints.slice(0, 2),
     dealbreakerTriggered: dealbreakerReasons.length > 0,
     dealbreakerReasons,
     summaryText,
-    discussionPrompts: discussionPrompts.slice(0, 4),
+    discussionPrompts: discussionPrompts.slice(0, 3),
   };
 }
 
 export function generateRoomieAIBio(user: UserProfile): string {
-  const chronotype = String(user.quizAnswers.q1 || 'Balanced schedule');
-  const routine = String(user.quizAnswers.q2 || user.occupation);
-  const cleanliness = String(user.quizAnswers.q12 || 'clean and organized');
-  const food = String(user.quizAnswers.q17 || 'foodie');
-  const homeVibe = String(user.quizAnswers.q55 || 'Calm sanctuary — peaceful, sunlit & clutter-free').split('—')[0].trim();
-  const sunday = String(user.quizAnswers.q49 || 'exploring local cafes and relaxing at home').toLowerCase();
+  const chronotype = String(user.quizAnswers.q1 || 'Early bird');
+  const cleanliness = String(user.quizAnswers.q12 || 'clean & organized');
+  const food = String(user.quizAnswers.q17 || 'flexible');
 
-  return `Hey! I'm ${user.fullName.split(' ')[0]}, a ${user.age}-year-old ${user.occupation} (${routine.toLowerCase()}) looking for a warm, respectful shared home in ${user.preferredLocality}, ${user.currentCity}. I'm naturally a ${chronotype.toLowerCase()} who keeps common spaces ${cleanliness.toLowerCase()} and follows a ${food.toLowerCase()} diet. My ideal home vibe is "${homeVibe}" — and on Sundays you'll usually find me ${sunday}. Looking for someone communicative who values both good conversations and personal space!`;
+  return `Hi! I'm ${user.fullName.split(' ')[0]} (${user.age}, ${user.occupation}) looking for a flatmate in ${user.preferredLocality}, ${user.currentCity}. ${chronotype}, ${cleanliness.toLowerCase()}, ${food.toLowerCase()} kitchen.`;
 }
 
 export function compareTwoRoommatesAI(
@@ -389,14 +386,13 @@ export function compareTwoRoommatesAI(
 
   const verdictTitle =
     diff <= 3
-      ? `${firstA} (${repA.overallScore}%) and ${firstB} (${repB.overallScore}%) are very closely matched with your lifestyle!`
-      : `${higher} scores ${diff}% higher overall compatibility with your daily habits and budget.`;
+      ? `${firstA} (${repA.overallScore}%) & ${firstB} (${repB.overallScore}%) both match your lifestyle!`
+      : `${higher} is a ${diff}% closer match for your routine & budget.`;
 
   const comparisonBullets = [
-    `Budget & Finances (25% weight): ${firstA} scores ${repA.breakdown.budget}% (₹${candA.monthlyBudgetMin.toLocaleString('en-IN')}–₹${candA.monthlyBudgetMax.toLocaleString('en-IN')}) vs. ${firstB} at ${repB.breakdown.budget}% (₹${candB.monthlyBudgetMin.toLocaleString('en-IN')}–₹${candB.monthlyBudgetMax.toLocaleString('en-IN')}).`,
-    `Cleanliness & Chores (15% weight): ${firstA} is "${candA.quizAnswers.q12 || 'Clean'}" (${repA.breakdown.cleanliness}% match) while ${firstB} is "${candB.quizAnswers.q12 || 'Organized'}" (${repB.breakdown.cleanliness}% match).`,
-    `Sleep & Quiet Hours (10% weight): ${firstA} sleeps around ${candA.quizAnswers.q33 || '11 PM'} (${repA.breakdown.sleep}% match) whereas ${firstB} sleeps around ${candB.quizAnswers.q33 || '12 AM'} (${repB.breakdown.sleep}% match).`,
-    `Social & Guest Policy (10% weight): ${firstA} scores ${repA.breakdown.social}% on guest boundaries vs. ${firstB} at ${repB.breakdown.social}%.`,
+    `Budget: ${firstA} (₹${(candA.monthlyBudgetMin / 1000).toFixed(0)}k–₹${(candA.monthlyBudgetMax / 1000).toFixed(0)}k) vs. ${firstB} (₹${(candB.monthlyBudgetMin / 1000).toFixed(0)}k–₹${(candB.monthlyBudgetMax / 1000).toFixed(0)}k)`,
+    `Habits: ${firstA} is "${candA.quizAnswers.q12 || 'Clean'}" vs. ${firstB} "${candB.quizAnswers.q12 || 'Organized'}"`,
+    `Sleep: ${firstA} (${candA.quizAnswers.q33 || '11 PM'}) vs. ${firstB} (${candB.quizAnswers.q33 || '11 PM'})`,
   ];
 
   return {
@@ -404,7 +400,6 @@ export function compareTwoRoommatesAI(
     repB,
     verdictTitle,
     comparisonBullets,
-    disclaimer:
-      'Roomie AI explains compatibility based on shared questionnaire responses and financial alignment — it never makes personal judgments and does not guarantee interpersonal chemistry. Always meet in a public cafe or schedule a video call first!',
+    disclaimer: '',
   };
 }

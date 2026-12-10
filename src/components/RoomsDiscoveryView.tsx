@@ -13,10 +13,13 @@ import {
   Map,
   CheckCircle2,
   Home,
+  Upload,
+  Trash2,
 } from 'lucide-react';
 import { PropertyListing, UserProfile } from '../types/roomie';
 import { SUPPORTED_CITIES } from '../data/demoData';
 import { LightDismissDialog } from './LightDismissDialog';
+import { readMultipleImageFiles } from '../lib/imageUpload';
 
 interface RoomsDiscoveryViewProps {
   currentUser: UserProfile;
@@ -38,6 +41,13 @@ const ALL_AMENITIES = [
   'Kitchen',
   'Security',
   'Power backup',
+];
+
+const PRESET_FLAT_PHOTOS = [
+  'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=1000&q=80',
+  'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=1000&q=80',
+  'https://images.unsplash.com/photo-1493809842364-78817add7ffb?auto=format&fit=crop&w=1000&q=80',
+  'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=1000&q=80',
 ];
 
 export const RoomsDiscoveryView: React.FC<RoomsDiscoveryViewProps> = ({
@@ -67,7 +77,8 @@ export const RoomsDiscoveryView: React.FC<RoomsDiscoveryViewProps> = ({
   const [securityDeposit, setSecurityDeposit] = useState(32000);
   const [bedrooms, setBedrooms] = useState(2);
   const [bathrooms, setBathrooms] = useState(2);
-  const [roomType, setRoomType] = useState<'Private Room' | 'Shared Room' | 'Entire Shared Flat'>('Private Room');
+  const [roomType, setRoomType] = useState<'Private Room' | 'Shared Room' | 'Entire Shared Flat'>('Entire Shared Flat');
+  const [posterRole, setPosterRole] = useState<'owner' | 'flatmate'>('owner');
   const [furnishing, setFurnishing] = useState<'Fully Furnished' | 'Semi-Furnished' | 'Unfurnished'>('Fully Furnished');
   const [selectedAmenities, setSelectedAmenities] = useState<string[]>(['Wi-Fi', 'AC', 'Washing machine', 'Kitchen']);
   const [availableFrom, setAvailableFrom] = useState('2026-12-01');
@@ -78,6 +89,17 @@ export const RoomsDiscoveryView: React.FC<RoomsDiscoveryViewProps> = ({
   const [photoUrl, setPhotoUrl] = useState(
     'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=1000&q=80'
   );
+  const [uploadedFlatPhotos, setUploadedFlatPhotos] = useState<string[]>([
+    'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=1000&q=80',
+  ]);
+
+  const handleUploadApartmentFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const newImages = await readMultipleImageFiles(e.target.files);
+    if (newImages.length > 0) {
+      setUploadedFlatPhotos((prev) => [...newImages, ...prev]);
+    }
+    e.target.value = '';
+  };
 
   const visibleProperties = properties.filter((p) => {
     if (p.status !== 'available') return false;
@@ -100,10 +122,10 @@ export const RoomsDiscoveryView: React.FC<RoomsDiscoveryViewProps> = ({
     e.preventDefault();
     onCreateProperty({
       hostUserId: currentUser.id,
-      hostName: currentUser.fullName,
+      hostName: `${currentUser.fullName} (${posterRole === 'owner' ? 'Flat Owner' : 'Current Flatmate'})`,
       hostAvatar: currentUser.photos[0],
       hostVerified: currentUser.emailVerified && currentUser.phoneVerified,
-      title: title.trim() || `Sunny ${roomType} in ${locality || city}`,
+      title: title.trim() || `Sunny ${bedrooms}BHK (${roomType}) in ${locality || city}`,
       city,
       locality: locality.trim() || 'Central Locality',
       monthlyRent: Number(monthlyRent),
@@ -113,13 +135,13 @@ export const RoomsDiscoveryView: React.FC<RoomsDiscoveryViewProps> = ({
       roomType,
       furnishing,
       amenities: selectedAmenities,
-      photos: [photoUrl],
+      photos: uploadedFlatPhotos.length > 0 ? uploadedFlatPhotos : [photoUrl],
       availableFrom,
       genderPreference,
-      currentOccupants: Number(currentOccupants),
+      currentOccupants: posterRole === 'owner' ? 0 : Number(currentOccupants),
       roommateRequirements:
         roommateRequirements.trim() ||
-        'Looking for a clean, communicative flatmate who respects shared spaces.',
+        'Looking for verified tenants/roommates who maintain the apartment cleanly and pay rent on time.',
       houseRules: houseRulesText
         .split(',')
         .map((s) => s.trim())
@@ -135,8 +157,68 @@ export const RoomsDiscoveryView: React.FC<RoomsDiscoveryViewProps> = ({
     setRoommateRequirements('');
   };
 
+  const myListedProperties = properties.filter((p) => p.hostUserId === currentUser.id && !p.isDemoSample);
+
   return (
     <div className="space-y-6">
+      {/* Prominent Banner: Want to Rent Out Your Flat / Apartment? */}
+      <div className="rounded-3xl border border-lavender-200 bg-gradient-to-r from-lavender-600 via-lavender-700 to-charcoal-900 p-6 text-white shadow-card flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <span className="inline-block rounded-full bg-white/15 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-lavender-100">
+            For Flat Owners, Landlords & Existing Tenants
+          </span>
+          <h2 className="text-xl sm:text-2xl font-extrabold">
+            Want to rent out your flat, apartment, or spare room?
+          </h2>
+          <p className="text-xs sm:text-sm text-cream-200">
+            Post your 1BHK/2BHK/3BHK flat or private room for free with zero brokerage and receive direct inquiries in
+            Messages.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowCreateModal(true)}
+          className="shrink-0 inline-flex items-center gap-2 rounded-2xl bg-white px-6 py-3.5 text-xs font-extrabold text-charcoal-900 shadow-lg hover:bg-cream-100 transition"
+        >
+          <Plus className="h-4 w-4 text-lavender-600" />
+          Rent Out Your Flat / Room Now
+        </button>
+      </div>
+
+      {/* My Listed Flats Section (appears when user posts a flat) */}
+      {myListedProperties.length > 0 && (
+        <div className="rounded-3xl border border-emerald-200 bg-emerald-50/60 p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-extrabold text-emerald-950 flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              Your Published Flat / Room Listings ({myListedProperties.length})
+            </h3>
+            <span className="text-xs font-bold text-emerald-700">Live on Roomie</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {myListedProperties.map((mp) => (
+              <div
+                key={mp.id}
+                className="rounded-2xl bg-white border border-emerald-200 p-3.5 flex items-center justify-between gap-3 text-xs"
+              >
+                <div className="flex items-center gap-3">
+                  <img src={mp.photos[0]} alt={mp.title} className="h-12 w-12 rounded-xl object-cover" />
+                  <div>
+                    <p className="font-extrabold text-charcoal-900">{mp.title}</p>
+                    <p className="text-[11px] text-charcoal-600">
+                      {mp.locality}, {mp.city} • ₹{mp.monthlyRent.toLocaleString('en-IN')}/mo • {mp.roomType}
+                    </p>
+                  </div>
+                </div>
+                <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-extrabold text-emerald-800">
+                  Active
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Header & Search Controls */}
       <div className="rounded-3xl border border-cream-200 bg-white p-6 shadow-soft space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -297,15 +379,9 @@ export const RoomsDiscoveryView: React.FC<RoomsDiscoveryViewProps> = ({
                     className="h-full w-full object-cover"
                   />
                   <div className="absolute top-3 left-3 flex flex-wrap gap-2">
-                    {prop.isDemoSample ? (
-                      <span className="rounded-full bg-amber-500/95 px-3 py-1 text-xs font-bold text-white shadow">
-                        Demo Sample Listing
-                      </span>
-                    ) : (
-                      <span className="rounded-full bg-lavender-600 px-3 py-1 text-xs font-bold text-white shadow">
-                        Member Listing
-                      </span>
-                    )}
+                    <span className="rounded-full bg-lavender-600 px-3 py-1 text-xs font-bold text-white shadow">
+                      Verified Flat Listing
+                    </span>
                     {prop.isVerified && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/95 px-3 py-1 text-xs font-bold text-white shadow">
                         <ShieldCheck className="h-3.5 w-3.5" />
@@ -494,22 +570,63 @@ export const RoomsDiscoveryView: React.FC<RoomsDiscoveryViewProps> = ({
         </LightDismissDialog>
       )}
 
-      {/* Create New Room Listing Modal */}
+      {/* Create New Room / Flat Listing Modal */}
       <LightDismissDialog
         open={showCreateModal}
         onClose={() => setShowCreateModal(false)}
-        title="List Available Accommodation on Roomie"
-        subtitle="Connect with compatible roommates directly — zero brokers."
+        title="Rent Out Your Flat, Apartment, or Room"
+        subtitle="Post your entire flat (as an Owner) or a room in your shared apartment (as a Flatmate) — 0% brokerage."
       >
         <form onSubmit={handleSubmitNewListing} className="space-y-4 text-xs">
+          {/* Who is listing? */}
           <div>
-            <label className="font-bold block mb-1">Property Title</label>
+            <label className="font-bold block mb-1.5">Who are you listing as?</label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setPosterRole('owner');
+                  setRoomType('Entire Shared Flat');
+                }}
+                className={`rounded-2xl border-2 p-3 text-left transition ${
+                  posterRole === 'owner'
+                    ? 'border-lavender-600 bg-lavender-50 text-lavender-900 font-bold'
+                    : 'border-cream-200 bg-cream-50/50 text-charcoal-700'
+                }`}
+              >
+                <span className="block text-xs font-extrabold">🏠 Flat Owner / Landlord</span>
+                <span className="text-[11px] text-charcoal-600">
+                  Renting out an entire 1BHK / 2BHK / 3BHK flat or apartment
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPosterRole('flatmate');
+                  setRoomType('Private Room');
+                }}
+                className={`rounded-2xl border-2 p-3 text-left transition ${
+                  posterRole === 'flatmate'
+                    ? 'border-lavender-600 bg-lavender-50 text-lavender-900 font-bold'
+                    : 'border-cream-200 bg-cream-50/50 text-charcoal-700'
+                }`}
+              >
+                <span className="block text-xs font-extrabold">🤝 Current Flatmate / Tenant</span>
+                <span className="text-[11px] text-charcoal-600">
+                  Already living here & looking for a roommate for a vacant bedroom
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label className="font-bold block mb-1">Flat / Apartment Title</label>
             <input
               type="text"
               required
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g., Sunny Private Bedroom in 2BHK near Indiranagar Metro"
+              placeholder="e.g., Sunlit 2BHK Apartment / Private Bedroom near Indiranagar Metro"
               className="w-full rounded-xl border border-cream-300 px-3.5 py-2.5"
             />
           </div>
@@ -674,11 +791,97 @@ export const RoomsDiscoveryView: React.FC<RoomsDiscoveryViewProps> = ({
             />
           </div>
 
+          {/* Flat Photo Upload & Picker */}
+          <div className="space-y-2.5">
+            <label className="font-bold block">
+              Apartment / Room Photographs ({uploadedFlatPhotos.length} selected)
+            </label>
+
+            {/* Upload Apartment Photos from Device */}
+            <label className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-lavender-300 bg-lavender-50/70 py-3 px-4 text-xs font-extrabold text-lavender-800 hover:bg-lavender-100/80 transition">
+              <Upload className="h-4 w-4 text-lavender-600" />
+              <span>Upload Your Own Apartment / Room Pictures from Device</span>
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={handleUploadApartmentFiles}
+                className="hidden"
+              />
+            </label>
+
+            {/* Uploaded Photos Preview Strip */}
+            {uploadedFlatPhotos.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {uploadedFlatPhotos.map((img, idx) => (
+                  <div
+                    key={idx}
+                    className="relative h-16 w-24 rounded-xl overflow-hidden border-2 border-lavender-500"
+                  >
+                    <img src={img} alt={`Apartment ${idx + 1}`} className="h-full w-full object-cover" />
+                    {uploadedFlatPhotos.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setUploadedFlatPhotos((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        className="absolute top-1 right-1 rounded-full bg-charcoal-900/80 p-1 text-white hover:bg-coral-600"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Quick Preset or URL Option */}
+            <div className="pt-1">
+              <span className="text-[11px] text-charcoal-500 block mb-1">
+                Or add a preset sample interior / paste image URL:
+              </span>
+              <div className="flex gap-2 mb-2">
+                {PRESET_FLAT_PHOTOS.map((img) => (
+                  <button
+                    key={img}
+                    type="button"
+                    onClick={() => {
+                      setPhotoUrl(img);
+                      setUploadedFlatPhotos((prev) => (prev.includes(img) ? prev : [img, ...prev]));
+                    }}
+                    className="h-12 w-16 rounded-xl overflow-hidden border border-cream-300 hover:border-lavender-600 transition"
+                  >
+                    <img src={img} alt="Preset flat" className="h-full w-full object-cover" />
+                  </button>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="url"
+                  value={photoUrl}
+                  onChange={(e) => setPhotoUrl(e.target.value)}
+                  placeholder="https://images.unsplash.com/..."
+                  className="flex-1 rounded-xl border border-cream-300 px-3.5 py-2"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!photoUrl.trim()) return;
+                    setUploadedFlatPhotos((prev) => [photoUrl.trim(), ...prev]);
+                  }}
+                  className="rounded-xl bg-cream-200 px-3 py-2 font-bold text-charcoal-800"
+                >
+                  + Add URL
+                </button>
+              </div>
+            </div>
+          </div>
+
           <button
             type="submit"
             className="w-full rounded-2xl bg-lavender-600 py-3.5 text-sm font-bold text-white hover:bg-lavender-700 transition"
           >
-            Publish Verified Room Listing
+            Publish My Flat / Room Listing
           </button>
         </form>
       </LightDismissDialog>

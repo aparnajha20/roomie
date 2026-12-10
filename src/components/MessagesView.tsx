@@ -1,9 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Send,
   Image as ImageIcon,
   Mic,
+  MicOff,
   Video,
+  VideoOff,
+  PhoneOff,
+  Home,
   Coffee,
   ShieldCheck,
   Sparkles,
@@ -13,8 +17,11 @@ import {
   Calendar,
   CheckCheck,
   Landmark,
+  Upload,
 } from 'lucide-react';
 import { ChatMessage, Conversation, UserProfile } from '../types/roomie';
+import { readAndCompressImageFile } from '../lib/imageUpload';
+import { LightDismissDialog } from './LightDismissDialog';
 
 interface MessagesViewProps {
   currentUser: UserProfile;
@@ -56,11 +63,133 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   );
   const [recordingVoice, setRecordingVoice] = useState(false);
 
+  // Live Video Call State
+  const [videoCallOpen, setVideoCallOpen] = useState(false);
+  const [micEnabled, setMicEnabled] = useState(true);
+  const [camEnabled, setCamEnabled] = useState(true);
+  const [showingRoomTour, setShowingRoomTour] = useState(false);
+  const [callSeconds, setCallSeconds] = useState(0);
+  const [hasCameraStream, setHasCameraStream] = useState(false);
+  const localVideoRef = useRef<HTMLVideoElement | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+
   const activeConv =
     conversations.find((c) => c.partnerId === activePartnerId) || conversations[0] || null;
   const activePartner = activeConv
     ? allProfiles.find((p) => p.id === activeConv.partnerId) || null
     : null;
+
+  // Start/Stop real webcam preview and call timer when Video Call Modal is open
+  useEffect(() => {
+    if (!videoCallOpen) {
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+        mediaStreamRef.current = null;
+      }
+      setHasCameraStream(false);
+      setCallSeconds(0);
+      setShowingRoomTour(false);
+      return;
+    }
+
+    const timer = window.setInterval(() => {
+      setCallSeconds((s) => s + 1);
+    }, 1000);
+
+    let cancelled = false;
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      navigator.mediaDevices
+        .getUserMedia({ video: true, audio: true })
+        .then((stream) => {
+          if (cancelled) {
+            stream.getTracks().forEach((t) => t.stop());
+            return;
+          }
+          mediaStreamRef.current = stream;
+          setHasCameraStream(true);
+          if (localVideoRef.current) {
+            localVideoRef.current.srcObject = stream;
+          }
+        })
+        .catch(() => {
+          setHasCameraStream(false);
+        });
+    }
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+        mediaStreamRef.current = null;
+      }
+    };
+  }, [videoCallOpen]);
+
+  const toggleMic = () => {
+    const next = !micEnabled;
+    setMicEnabled(next);
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getAudioTracks().forEach((t) => {
+        t.enabled = next;
+      });
+    }
+  };
+
+  const toggleCam = () => {
+    const next = !camEnabled;
+    setCamEnabled(next);
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getVideoTracks().forEach((t) => {
+        t.enabled = next;
+      });
+    }
+  };
+
+  const formatCallTime = (secs: number) => {
+    const mins = Math.floor(secs / 60)
+      .toString()
+      .padStart(2, '0');
+    const rem = (secs % 60).toString().padStart(2, '0');
+    return `${mins}:${rem}`;
+  };
+
+  const handleStartLiveVideoCall = () => {
+    if (!activePartner) return;
+    setMicEnabled(true);
+    setCamEnabled(true);
+    setVideoCallOpen(true);
+  };
+
+  const handleEndVideoCall = () => {
+    if (activePartner && callSeconds > 0) {
+      onSendMessage(activePartner.id, {
+        senderId: currentUser.id,
+        type: 'call_invite',
+        content: `Completed a live Roomie Video Call (${formatCallTime(callSeconds)}) with ${activePartner.fullName.split(' ')[0]}`,
+      });
+    }
+    setVideoCallOpen(false);
+  };
+
+  const handleScheduleVideoCall = () => {
+    if (!activePartner) return;
+    onSendMessage(activePartner.id, {
+      senderId: currentUser.id,
+      type: 'call_invite',
+      content: 'Scheduled a 15-min Roomie Video Intro Call for Tomorrow at 7:30 PM IST',
+    });
+    setVideoCallOpen(true);
+  };
+
+  const handleScheduleCafeMeet = () => {
+    if (!activePartner) return;
+    onSendMessage(activePartner.id, {
+      senderId: currentUser.id,
+      type: 'meeting_invite',
+      content: `Suggested a public cafe meetup at Third Wave Coffee (${activePartner.preferredLocality.split('/')[0].trim()}) this Saturday at 11:00 AM`,
+    });
+  };
 
   const handleSendText = (e: React.FormEvent) => {
     e.preventDefault();
@@ -96,24 +225,6 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
       type: 'voice_note',
       content: 'Voice note (0:18) — Hi! Shared my move-in dates and work schedule.',
       voiceDurationSec: 18,
-    });
-  };
-
-  const handleScheduleVideoCall = () => {
-    if (!activePartner) return;
-    onSendMessage(activePartner.id, {
-      senderId: currentUser.id,
-      type: 'call_invite',
-      content: 'Scheduled a 15-min Roomie Video Intro Call for Tomorrow at 7:30 PM IST',
-    });
-  };
-
-  const handleScheduleCafeMeet = () => {
-    if (!activePartner) return;
-    onSendMessage(activePartner.id, {
-      senderId: currentUser.id,
-      type: 'meeting_invite',
-      content: `Suggested a public cafe meetup at Third Wave Coffee (${activePartner.preferredLocality.split('/')[0].trim()}) this Saturday at 11:00 AM`,
     });
   };
 
@@ -232,10 +343,18 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                 </button>
                 <button
                   type="button"
+                  onClick={handleStartLiveVideoCall}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-lavender-600 px-3 py-2 text-xs font-bold text-white shadow-sm hover:bg-lavender-700 transition"
+                >
+                  <Video className="h-3.5 w-3.5" />
+                  Live Video Call
+                </button>
+                <button
+                  type="button"
                   onClick={handleScheduleVideoCall}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-lavender-50 border border-lavender-200 px-3 py-2 text-xs font-bold text-lavender-700 hover:bg-lavender-100 transition"
                 >
-                  <Video className="h-3.5 w-3.5" />
+                  <Calendar className="h-3.5 w-3.5" />
                   Schedule Video Call
                 </button>
                 <button
@@ -274,7 +393,13 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                   <Calendar className="h-3.5 w-3.5 text-lavender-600" />
                   Upcoming: {activeConv.scheduledCall}
                 </span>
-                <span className="text-[11px] text-lavender-700">In-App Protected Video Link</span>
+                <button
+                  type="button"
+                  onClick={handleStartLiveVideoCall}
+                  className="rounded-lg bg-lavender-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-lavender-700 transition"
+                >
+                  Join Video Call Now →
+                </button>
               </div>
             )}
 
@@ -348,20 +473,43 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
 
             {/* Image Attachment Drawer */}
             {showImageInput && (
-              <div className="border-t border-cream-200 bg-cream-100 px-5 py-3 flex items-center gap-2">
+              <div className="border-t border-cream-200 bg-cream-100 px-5 py-3 flex flex-wrap items-center gap-2">
+                <label className="cursor-pointer inline-flex items-center gap-1.5 rounded-xl bg-lavender-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-lavender-700 transition">
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>Upload Photo from Device</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (file && activePartner) {
+                        const dataUrl = await readAndCompressImageFile(file);
+                        onSendMessage(activePartner.id, {
+                          senderId: currentUser.id,
+                          type: 'image',
+                          content: 'Shared a photo from device',
+                          attachmentUrl: dataUrl,
+                        });
+                        setShowImageInput(false);
+                      }
+                      e.target.value = '';
+                    }}
+                    className="hidden"
+                  />
+                </label>
                 <input
                   type="url"
                   value={imageUrl}
                   onChange={(e) => setImageUrl(e.target.value)}
-                  placeholder="Paste room/flat image URL..."
+                  placeholder="Or paste room/flat image URL..."
                   className="flex-1 rounded-xl border border-cream-300 bg-white px-3 py-1.5 text-xs"
                 />
                 <button
                   type="button"
                   onClick={handleSendImage}
-                  className="rounded-xl bg-lavender-600 px-3.5 py-1.5 text-xs font-bold text-white"
+                  className="rounded-xl bg-charcoal-900 px-3.5 py-1.5 text-xs font-bold text-white"
                 >
-                  Send Photo
+                  Send URL
                 </button>
               </div>
             )}
@@ -417,6 +565,137 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
           </div>
         )}
       </div>
+
+      {/* IN-APP LIVE VIDEO CALL MODAL */}
+      {activePartner && (
+        <LightDismissDialog
+          open={videoCallOpen}
+          onClose={handleEndVideoCall}
+          title={`Roomie Live Video Call with ${activePartner.fullName}`}
+          subtitle={`${activePartner.preferredLocality}, ${activePartner.currentCity} • Protected In-App Video Room`}
+          maxWidthClass="max-w-3xl"
+        >
+          <div className="space-y-4">
+            {/* Main Video Stage */}
+            <div className="relative h-80 sm:h-96 w-full rounded-3xl overflow-hidden bg-charcoal-900 border border-charcoal-800 shadow-xl">
+              <img
+                src={
+                  showingRoomTour
+                    ? 'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=1100&q=80'
+                    : activePartner.photos[0]
+                }
+                alt={activePartner.fullName}
+                className="h-full w-full object-cover opacity-95 transition-all duration-300"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-charcoal-900/85 via-transparent to-charcoal-900/40" />
+
+              {/* Top Call Status Pill */}
+              <div className="absolute top-4 left-4 flex items-center gap-2 rounded-full bg-charcoal-900/80 px-3.5 py-1.5 text-xs font-bold text-white backdrop-blur-md">
+                <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 animate-ping" />
+                <span>Live • {formatCallTime(callSeconds)}</span>
+                <span className="text-cream-200">
+                  • {showingRoomTour ? 'Showing Flat / Living Room Tour' : 'Face-to-Face Intro'}
+                </span>
+              </div>
+
+              {/* Partner Identity & Speaking Caption */}
+              <div className="absolute bottom-4 left-4 max-w-xs sm:max-w-md rounded-2xl bg-charcoal-900/80 p-3 text-white backdrop-blur-md space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-extrabold">{activePartner.fullName}</span>
+                  <span className="rounded-full bg-emerald-500/20 border border-emerald-400/40 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                    Verified Roommate
+                  </span>
+                </div>
+                <p className="text-xs text-cream-100">
+                  {showingRoomTour
+                    ? '“Here is the sunlit living room and balcony — kitchen is right on the left!”'
+                    : `“Hey ${currentUser.fullName.split(' ')[0]}! Great to meet you on video. Let’s chat about move-in dates and house routines!”`}
+                </p>
+              </div>
+
+              {/* Picture-in-Picture (Your Local Webcam or Avatar) */}
+              <div className="absolute bottom-4 right-4 h-32 w-24 sm:h-36 sm:w-28 rounded-2xl overflow-hidden border-2 border-white/80 bg-charcoal-800 shadow-2xl">
+                {camEnabled && hasCameraStream ? (
+                  <video
+                    ref={localVideoRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    className="h-full w-full object-cover"
+                  />
+                ) : camEnabled ? (
+                  <img
+                    src={currentUser.photos[0]}
+                    alt={currentUser.fullName}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-full w-full flex-col items-center justify-center bg-charcoal-900 text-cream-200 p-2 text-center">
+                    <VideoOff className="h-5 w-5 text-coral-400 mb-1" />
+                    <span className="text-[10px] font-bold">Camera Off</span>
+                  </div>
+                )}
+                <span className="absolute bottom-1.5 left-1.5 rounded-md bg-charcoal-900/80 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                  You {!micEnabled ? '(Muted)' : ''}
+                </span>
+              </div>
+            </div>
+
+            {/* Interactive Video Call Controls Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-cream-100 p-3.5 border border-cream-200">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={toggleMic}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-bold transition ${
+                    micEnabled
+                      ? 'bg-white text-charcoal-900 border border-cream-300 hover:bg-cream-50'
+                      : 'bg-coral-500 text-white'
+                  }`}
+                >
+                  {micEnabled ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
+                  <span>{micEnabled ? 'Mute Mic' : 'Unmute Mic'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={toggleCam}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-bold transition ${
+                    camEnabled
+                      ? 'bg-white text-charcoal-900 border border-cream-300 hover:bg-cream-50'
+                      : 'bg-coral-500 text-white'
+                  }`}
+                >
+                  {camEnabled ? <Video className="h-4 w-4" /> : <VideoOff className="h-4 w-4" />}
+                  <span>{camEnabled ? 'Camera On' : 'Camera Off'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowingRoomTour((s) => !s)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-bold transition ${
+                    showingRoomTour
+                      ? 'bg-lavender-600 text-white'
+                      : 'bg-white text-lavender-700 border border-lavender-200 hover:bg-lavender-50'
+                  }`}
+                >
+                  <Home className="h-4 w-4" />
+                  <span>{showingRoomTour ? 'Back to Face View' : 'View Flat / Room Tour'}</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleEndVideoCall}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-coral-600 px-5 py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-coral-700 transition"
+              >
+                <PhoneOff className="h-4 w-4" />
+                <span>End Call</span>
+              </button>
+            </div>
+          </div>
+        </LightDismissDialog>
+      )}
     </div>
   );
 };

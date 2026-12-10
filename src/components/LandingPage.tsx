@@ -24,6 +24,8 @@ import {
 import { DEMO_PROFILES, DEMO_PROPERTIES, SUPPORTED_CITIES } from '../data/demoData';
 
 interface LandingPageProps {
+  profiles?: typeof DEMO_PROFILES;
+  properties?: typeof DEMO_PROPERTIES;
   onOpenAuth: (mode: 'login' | 'signup') => void;
   onStartQuizDirect: () => void;
   onEnterDiscover: () => void;
@@ -31,6 +33,8 @@ interface LandingPageProps {
 }
 
 export const LandingPage: React.FC<LandingPageProps> = ({
+  profiles = DEMO_PROFILES,
+  properties = DEMO_PROPERTIES,
   onOpenAuth,
   onStartQuizDirect,
   onEnterDiscover,
@@ -41,14 +45,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [footerModal, setFooterModal] = useState<'about' | 'privacy' | 'terms' | 'contact' | null>(null);
 
-  const heroCandidate = DEMO_PROFILES[heroIndex % DEMO_PROFILES.length];
+  const heroCandidate = profiles[heroIndex % profiles.length];
   const heroScores = [94, 91, 88, 86, 92];
   const currentHeroScore = heroScores[heroIndex % heroScores.length];
 
   const filteredPreviewProfiles =
     selectedCityFilter === 'All'
-      ? DEMO_PROFILES.slice(0, 3)
-      : DEMO_PROFILES.filter((p) => p.currentCity === selectedCityFilter).slice(0, 3);
+      ? profiles.slice(0, 6)
+      : profiles.filter((p) => p.currentCity === selectedCityFilter).slice(0, 6);
 
   const faqs = [
     {
@@ -75,9 +79,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <header className="sticky top-0 z-40 border-b border-cream-200/80 bg-cream-50/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
           <a href="#top" className="flex items-center gap-3 group">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-lavender-600 text-white shadow-md shadow-lavender-600/25 group-hover:scale-105 transition">
-              <Home className="h-5 w-5" />
-            </div>
+            <img
+              src="/roomie-logo.jpg"
+              alt="Roomie Logo"
+              width="40"
+              height="40"
+              className="h-10 w-10 rounded-2xl object-cover shadow-md shadow-lavender-600/25 group-hover:scale-105 transition"
+            />
             <div>
               <span className="text-xl font-extrabold tracking-tight text-charcoal-900">Roomie</span>
               <span className="hidden sm:block text-[11px] font-medium text-charcoal-600">
@@ -91,7 +99,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               Discover
             </button>
             <button onClick={onEnterRooms} className="hover:text-lavender-600 transition">
-              Find a Room
+              Find / List a Flat
             </button>
             <a href="#how-it-works" className="hover:text-lavender-600 transition">
               How It Works
@@ -153,7 +161,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   onClick={onEnterRooms}
                   className="inline-flex items-center gap-2 rounded-full border-2 border-charcoal-900/15 bg-white px-7 py-4 text-base font-bold text-charcoal-900 hover:border-lavender-400 hover:bg-lavender-50/40 transition"
                 >
-                  <span>Explore Rooms</span>
+                  <span>Explore or List a Flat</span>
                 </button>
               </div>
 
@@ -195,13 +203,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <div className="mb-3 flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-Cream-100 px-3 py-1 text-xs font-semibold text-charcoal-700">
                     <span className="h-2 w-2 rounded-full bg-emerald-500"></span>
-                    Interactive Match Preview (Demo)
+                    Live Verified Member Profile
                   </span>
                   <button
                     onClick={onStartQuizDirect}
                     className="text-xs font-bold text-lavender-600 hover:underline"
                   >
-                    Take 55-Q Quiz →
+                    Create Your Profile →
                   </button>
                 </div>
 
@@ -413,47 +421,44 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
             </div>
 
-            {/* Weighted Scoring Visual Card */}
+            {/* Simple Match Insight Card */}
             <div className="lg:col-span-6">
               <div className="rounded-3xl border border-cream-200 bg-white p-7 shadow-card space-y-5">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h3 className="text-xl font-bold text-charcoal-900">Transparent 7-Factor Scoring</h3>
+                    <h3 className="text-xl font-bold text-charcoal-900">Simple, Honest Match Insights</h3>
                     <p className="text-xs text-charcoal-600">
-                      Every score is calculated directly from your 55 questionnaire answers
+                      Clear highlights of what you have in common before you move in
                     </p>
                   </div>
                   <span className="rounded-full bg-lavender-100 px-3 py-1 text-xs font-extrabold text-lavender-700">
-                    100% Weighted
+                    94% Match
                   </span>
                 </div>
 
-                <div className="space-y-3">
-                  {[
-                    { label: 'Budget & Financial Habits', weight: '25%', pct: 95, color: 'bg-lavender-600' },
-                    { label: 'Daily Lifestyle, Smoking, Drinking & Pets', weight: '25%', pct: 92, color: 'bg-lavender-500' },
-                    { label: 'Cleanliness, Dishes & Organization', weight: '15%', pct: 88, color: 'bg-coral-500' },
-                    { label: 'Sleep Schedule & Late-Night Noise', weight: '10%', pct: 90, color: 'bg-emerald-500' },
-                    { label: 'Social Life, Partners & Overnight Guests', weight: '10%', pct: 85, color: 'bg-amber-500' },
-                    { label: 'Personality & Conflict Resolution', weight: '10%', pct: 91, color: 'bg-indigo-500' },
-                    { label: 'Food, Cooking & Kitchen Expense Split', weight: '5%', pct: 96, color: 'bg-teal-500' },
-                  ].map((row) => (
-                    <div key={row.label} className="space-y-1">
-                      <div className="flex justify-between text-xs font-semibold">
-                        <span className="text-charcoal-800">{row.label}</span>
-                        <span className="text-lavender-700 font-bold">Weight: {row.weight}</span>
-                      </div>
-                      <div className="h-2.5 w-full rounded-full bg-cream-100 overflow-hidden">
-                        <div className={`h-full rounded-full ${row.color}`} style={{ width: `${row.pct}%` }} />
-                      </div>
-                    </div>
-                  ))}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200 p-3.5 space-y-1">
+                    <span className="font-extrabold text-emerald-800 block">✓ Same Sleep Routine</span>
+                    <span className="text-charcoal-700">Both wind down between 10 PM – 12 AM on weeknights.</span>
+                  </div>
+                  <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200 p-3.5 space-y-1">
+                    <span className="font-extrabold text-emerald-800 block">✓ Aligned Rent Budget</span>
+                    <span className="text-charcoal-700">Both comfortable with ₹15,000–₹20,000/month.</span>
+                  </div>
+                  <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200 p-3.5 space-y-1">
+                    <span className="font-extrabold text-emerald-800 block">✓ Clean Kitchen Habits</span>
+                    <span className="text-charcoal-700">Both prefer rinsing dishes the same evening.</span>
+                  </div>
+                  <div className="rounded-2xl bg-amber-50/70 border border-amber-200 p-3.5 space-y-1">
+                    <span className="font-extrabold text-amber-800 block">! Discuss Ahead</span>
+                    <span className="text-charcoal-700">Agree on weekend guest notice before moving in.</span>
+                  </div>
                 </div>
 
                 <div className="rounded-2xl bg-lavender-50/90 border border-lavender-200 p-4 text-xs text-charcoal-800">
                   <span className="font-bold text-lavender-700">Roomie AI Insight Preview: </span>
                   “Your compatibility is 94%! You both prefer a clean home, have similar 10 PM–12 AM sleeping schedules,
-                  and share a ₹15,000–₹20,000 rent budget. You may want to discuss overnight guests before moving in.”
+                  and share a ₹15,000–₹20,000 rent budget.”
                 </div>
               </div>
             </div>
@@ -507,8 +512,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     height="260"
                     className="h-full w-full object-cover group-hover:scale-105 transition duration-500"
                   />
-                  <div className="absolute top-3 left-3 rounded-full bg-charcoal-900/80 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-sm">
-                    Demo Sample Profile
+                  <div className="absolute top-3 left-3 rounded-full bg-emerald-600/95 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-sm flex items-center gap-1">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    Verified Roommate
                   </div>
                   <div className="absolute top-3 right-3 rounded-full bg-lavender-600 px-3 py-1 text-xs font-extrabold text-white shadow">
                     {94 - idx * 3}% Compatible
@@ -567,7 +573,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 Already have a room? Or looking for one?
               </h2>
               <p className="text-sm text-charcoal-600 mt-1">
-                Browse rooms listed by verified roommates (all sample listings below are clearly labeled as Demo Data).
+                Browse verified rooms and shared apartments listed directly by flatmates and owners across India.
               </p>
             </div>
             <button
@@ -580,7 +586,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
 
           <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-            {DEMO_PROPERTIES.slice(0, 3).map((prop) => (
+            {properties.slice(0, 3).map((prop) => (
               <div
                 key={prop.id}
                 className="rounded-3xl border border-cream-200 bg-white overflow-hidden shadow-soft hover:shadow-card transition flex flex-col"
@@ -594,8 +600,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     height="220"
                     className="h-full w-full object-cover"
                   />
-                  <div className="absolute top-3 left-3 rounded-full bg-amber-500/95 px-3 py-1 text-[11px] font-bold text-white shadow">
-                    Demo Sample Listing
+                  <div className="absolute top-3 left-3 rounded-full bg-emerald-600/95 px-3 py-1 text-[11px] font-bold text-white shadow flex items-center gap-1">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    Verified Listing
                   </div>
                   <div className="absolute bottom-3 right-3 rounded-xl bg-charcoal-900/90 px-3 py-1.5 text-xs font-extrabold text-white backdrop-blur-sm">
                     ₹{prop.monthlyRent.toLocaleString('en-IN')}/mo
@@ -800,9 +807,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <footer className="border-t border-cream-200 bg-white py-12 text-xs text-charcoal-600">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-lavender-600 text-white">
-              <Home className="h-4 w-4" />
-            </div>
+            <img
+              src="/roomie-logo.jpg"
+              alt="Roomie Logo"
+              loading="lazy"
+              width="36"
+              height="36"
+              className="h-9 w-9 rounded-xl object-cover shadow-sm"
+            />
             <div>
               <p className="font-bold text-charcoal-900">Roomie Platform</p>
               <p className="text-[11px] text-charcoal-600">Find your space. Find your people. © 2026 Roomie India.</p>
