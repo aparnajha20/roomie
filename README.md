@@ -6,6 +6,15 @@ Roomie is a full-stack roommate discovery, lifestyle compatibility matching, and
 
 ---
 
+## Screenshots
+
+### Landing Page
+![Roomie Landing Page](screenshots/landing-page.png)
+
+> Add additional screenshots (e.g. `discover.png`, `rooms.png`, `messages.png`) inside the [`screenshots/`](screenshots/) folder and reference them here.
+
+---
+
 ## 1. Key Features & Architecture
 
 1. **55-Question Roommate Personality & Lifestyle Quiz (`src/data/quizQuestions.ts`, `src/components/PersonalityQuizView.tsx`)**
