@@ -79,8 +79,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   useEffect(() => {
     setMode(initialMode);
+    setSignupStep('auth');
     setErrorMsg(null);
     setInfoMsg(null);
+    setLoading(false);
+
+    if (initialMode === 'login') {
+      return;
+    }
 
     try {
       const rawDraft = localStorage.getItem(SIGNUP_DRAFT_KEY);
@@ -104,14 +110,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         }
       }
 
-      // If user clicked the confirmation link in their Gmail inbox, advance directly to Step 2 (Fill Details)!
+      // Only jump directly to Step 2 when in Sign Up mode AND this email has no completed profile yet
       const confirmedEmail = localStorage.getItem(CONFIRMED_EMAIL_KEY);
       if (confirmedEmail) {
-        setEmail((prev) => prev || confirmedEmail);
-        setOtpVerified(true);
-        setMode('signup');
-        setSignupStep('details');
-        setInfoMsg(`✓ Email (${confirmedEmail}) verified! Now fill in your age, details, and photo below.`);
+        const existing = findAccountByEmailOrPhone(confirmedEmail);
+        if (existing) {
+          localStorage.removeItem(CONFIRMED_EMAIL_KEY);
+        } else {
+          setEmail((prev) => prev || confirmedEmail);
+          setOtpVerified(true);
+          setMode('signup');
+          setSignupStep('details');
+          setInfoMsg(`✓ Email (${confirmedEmail}) verified! Now fill in your age, details, and photo below.`);
+        }
       }
     } catch {
       // Ignore parse errors
@@ -163,11 +174,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     uploadedPhotos,
   ]);
 
-  // Automatically advance to Step 2 ("Fill Details") when email is confirmed via Gmail link
+  // Automatically handle email confirmation only when no completed profile exists yet
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if ((event === 'SIGNED_IN' || event === 'USER_UPDATED') && session?.user?.email) {
         const verifiedAddr = session.user.email.toLowerCase();
+        const existing = findAccountByEmailOrPhone(verifiedAddr);
+        if (existing) {
+          localStorage.removeItem(CONFIRMED_EMAIL_KEY);
+          return;
+        }
         localStorage.setItem(CONFIRMED_EMAIL_KEY, verifiedAddr);
         setEmail((prev) => prev || verifiedAddr);
         setOtpVerified(true);
@@ -180,6 +196,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
     const onStorageChange = (e: StorageEvent) => {
       if (e.key === CONFIRMED_EMAIL_KEY && e.newValue) {
+        const existing = findAccountByEmailOrPhone(e.newValue);
+        if (existing) return;
         setEmail((prev) => prev || e.newValue || '');
         setOtpVerified(true);
         setErrorMsg(null);
@@ -312,15 +330,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       }
 
       setLoading(true);
-      const res = await authenticateUserAccount(email, password);
-      setLoading(false);
-
-      if (!res.ok) {
-        setErrorMsg(res.error);
-        return;
+      try {
+        const res = await authenticateUserAccount(email, password);
+        if (!res.ok) {
+          setErrorMsg(res.error);
+          return;
+        }
+        onSuccessAuth(res.profile, false);
+      } catch (err: any) {
+        setErrorMsg(err?.message || 'Unable to sign in right now. Please try again.');
+      } finally {
+        setLoading(false);
       }
-
-      onSuccessAuth(res.profile, false);
       return;
     }
 
@@ -362,32 +383,37 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
 
     setLoading(true);
-    const res = await registerUserAccount({
-      fullName: fullName.trim() || email.split('@')[0],
-      email,
-      password,
-      age: Number(age),
-      gender,
-      occupation,
-      organization,
-      currentCity,
-      preferredLocality: preferredLocality.trim() || currentCity,
-      monthlyBudgetMin: Number(monthlyBudgetMin),
-      monthlyBudgetMax: Number(monthlyBudgetMax),
-      moveInDate,
-      bio,
-      photos: uploadedPhotos,
-    });
-    setLoading(false);
+    try {
+      const res = await registerUserAccount({
+        fullName: fullName.trim() || email.split('@')[0],
+        email,
+        password,
+        age: Number(age),
+        gender,
+        occupation,
+        organization,
+        currentCity,
+        preferredLocality: preferredLocality.trim() || currentCity,
+        monthlyBudgetMin: Number(monthlyBudgetMin),
+        monthlyBudgetMax: Number(monthlyBudgetMax),
+        moveInDate,
+        bio,
+        photos: uploadedPhotos,
+      });
 
-    if (!res.ok) {
-      setErrorMsg(res.error);
-      return;
+      if (!res.ok) {
+        setErrorMsg(res.error);
+        return;
+      }
+
+      localStorage.removeItem(SIGNUP_DRAFT_KEY);
+      localStorage.removeItem(CONFIRMED_EMAIL_KEY);
+      onSuccessAuth(res.profile, true);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Could not save profile. Please try again.');
+    } finally {
+      setLoading(false);
     }
-
-    localStorage.removeItem(SIGNUP_DRAFT_KEY);
-    localStorage.removeItem(CONFIRMED_EMAIL_KEY);
-    onSuccessAuth(res.profile, true);
   };
 
   return (
@@ -719,17 +745,35 @@ export const AuthModal: React.FC<AuthModalProps> = ({
            ===================================================================== */}
         {mode === 'signup' && signupStep === 'details' && (
           <form onSubmit={handleStepTwoSaveProfile} className="space-y-3.5">
-            <div className="rounded-2xl bg-lavender-50 border border-lavender-200 px-3.5 py-2.5 flex items-center justify-between text-xs">
+            <div className="rounded-2xl bg-lavender-50 border border-lavender-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
               <span>
-                Signed in as <strong>{email}</strong> ({fullName || 'New Member'})
+                Creating profile for <strong>{email}</strong> ({fullName || 'New Member'})
               </span>
-              <button
-                type="button"
-                onClick={() => setSignupStep('auth')}
-                className="font-bold text-lavender-700 hover:underline"
-              >
-                Edit Email
-              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    localStorage.removeItem(CONFIRMED_EMAIL_KEY);
+                    setSignupStep('auth');
+                  }}
+                  className="font-bold text-lavender-700 hover:underline"
+                >
+                  Edit Email
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    localStorage.removeItem(CONFIRMED_EMAIL_KEY);
+                    setMode('login');
+                    setSignupStep('auth');
+                    setErrorMsg(null);
+                    setInfoMsg(null);
+                  }}
+                  className="font-bold text-charcoal-700 hover:underline"
+                >
+                  Sign In Instead
+                </button>
+              </div>
             </div>
 
             {!fullName.trim() && (

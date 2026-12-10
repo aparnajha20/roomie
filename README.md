@@ -11,24 +11,30 @@ Roomie is a full-stack roommate discovery, lifestyle compatibility matching, and
 ### Landing Page
 ![Roomie Landing Page](screenshots/landing-page.png)
 
+### Personalized Dashboard Overview
+![Roomie Dashboard Overview](screenshots/dashboard-overview.jpg)
+
+### Compatibility Quiz
+![Roomie Compatibility Quiz](screenshots/compatibility-quiz.png)
+
 > Add additional screenshots (e.g. `discover.png`, `rooms.png`, `messages.png`) inside the [`screenshots/`](screenshots/) folder and reference them here.
 
 ---
 
 ## 1. Key Features & Architecture
 
-1. **55-Question Roommate Personality & Lifestyle Quiz (`src/data/quizQuestions.ts`, `src/components/PersonalityQuizView.tsx`)**
+1. **8-Question Roommate Personality & Lifestyle Quiz (`src/data/quizQuestions.ts`, `src/components/PersonalityQuizView.tsx`)**
    - Conversational single-card mode and 10-category overview mode covering:
-     1. Basic Lifestyle (Q1–Q5)
-     2. Smoking, Drinking & Habits (Q6–Q11) with granular privacy controls
-     3. Cleanliness & Organization (Q12–Q16)
-     4. Food & Kitchen Habits (Q17–Q21)
-     5. Social Life & Guests (Q22–Q26)
-     6. Personality & Conflict Style (Q27–Q32)
-     7. Sleep & Noise Preferences (Q33–Q36)
-     8. Financial Compatibility (Q37–Q41)
-     9. Room & Living Preferences (Q42–Q48)
-     10. Fun Personality Prompts (Q49–Q55)
+     1. Basic Lifestyle 
+     2. Smoking, Drinking & Habits  with granular privacy controls
+     3. Cleanliness & Organization 
+     4. Food & Kitchen Habits 
+     5. Social Life & Guests 
+     6. Personality & Conflict Style 
+     7. Sleep & Noise Preferences 
+     8. Financial Compatibility 
+     9. Room & Living Preferences 
+     10. Fun Personality Prompts 
 
 2. **7-Pillar Weighted Compatibility Engine (`src/lib/compatibilityEngine.ts`)**
    - Dynamically computes compatibility from actual user answers:

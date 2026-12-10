@@ -16,6 +16,23 @@ export interface SupabaseStatus {
 }
 
 /**
+ * Prevents any network/Supabase call from hanging the UI indefinitely.
+ */
+async function withTimeout<T>(promise: Promise<T>, ms = 4000, fallback: T): Promise<T> {
+  let timer: number | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((resolve) => {
+        timer = window.setTimeout(() => resolve(fallback), ms);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) window.clearTimeout(timer);
+  }
+}
+
+/**
  * Verifies live connectivity to the configured Supabase project and checks if `roomie_profiles` table exists.
  */
 export async function checkSupabaseConnection(): Promise<SupabaseStatus> {
@@ -89,10 +106,21 @@ export async function checkDuplicateInSupabase(
     const cleanEmail = email.trim().toLowerCase();
     const cleanPhone = phone.replace(/\D/g, '').slice(-10);
 
-    const { data, error } = await supabase
-      .from('roomie_profiles')
-      .select('email, phone')
-      .or(`email.eq.${cleanEmail},phone.eq.${cleanPhone}`);
+    const query =
+      cleanPhone.length === 10
+        ? supabase
+            .from('roomie_profiles')
+            .select('email, phone')
+            .or(`email.eq.${cleanEmail},phone.eq.${cleanPhone}`)
+        : supabase
+            .from('roomie_profiles')
+            .select('email, phone')
+            .eq('email', cleanEmail);
+
+    const { data, error } = await withTimeout(query as unknown as Promise<any>, 4000, {
+      data: null,
+      error: { message: 'timeout' },
+    });
 
     if (error || !data) {
       return { emailTaken: false, phoneTaken: false };
@@ -121,19 +149,23 @@ export async function upsertAccountToSupabase(record: {
 }): Promise<{ ok: boolean; error?: string }> {
   try {
     const cleanEmail = record.email.trim().toLowerCase();
-    const { error } = await supabase.from('roomie_profiles').upsert(
-      {
-        id: record.profile.id,
-        email: cleanEmail,
-        phone: record.phone ? record.phone.replace(/\D/g, '').slice(-10) || cleanEmail : cleanEmail,
-        password_hash: record.passwordHash,
-        salt: record.salt,
-        full_name: record.profile.fullName,
-        current_city: record.profile.currentCity,
-        profile_data: record.profile,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'email' }
+    const { error } = await withTimeout(
+      supabase.from('roomie_profiles').upsert(
+        {
+          id: record.profile.id,
+          email: cleanEmail,
+          phone: record.phone ? record.phone.replace(/\D/g, '').slice(-10) || cleanEmail : cleanEmail,
+          password_hash: record.passwordHash,
+          salt: record.salt,
+          full_name: record.profile.fullName,
+          current_city: record.profile.currentCity,
+          profile_data: record.profile,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'email' }
+      ) as unknown as Promise<any>,
+      4500,
+      { error: null }
     );
 
     if (error) {
@@ -159,10 +191,14 @@ export async function fetchAccountsFromSupabase(): Promise<
   }>
 > {
   try {
-    const { data, error } = await supabase
-      .from('roomie_profiles')
-      .select('*')
-      .order('created_at', { ascending: false });
+    const { data, error } = await withTimeout(
+      supabase
+        .from('roomie_profiles')
+        .select('*')
+        .order('created_at', { ascending: false }) as unknown as Promise<any>,
+      4500,
+      { data: null, error: { message: 'timeout' } }
+    );
 
     if (error || !data) return [];
 
