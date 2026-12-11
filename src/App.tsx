@@ -57,7 +57,6 @@ import {
   clearOldSupabaseAccountsOnce,
   fetchPropertiesFromSupabase,
   insertPropertyToSupabase,
-  supabase,
   SupabaseStatus,
 } from './lib/supabaseClient';
 import { LandingPage } from './components/LandingPage';
@@ -135,12 +134,20 @@ export function App() {
   const [reportReason, setReportReason] = useState('Suspicious / Broker Account');
   const [reportDetails, setReportDetails] = useState('');
 
-  // Merge real registered user accounts into candidates list
+  // Merge real registered user accounts into candidates list (deduplicated by email)
   const refreshCandidatesWithRealAccounts = () => {
-    const realProfiles = getRegisteredAccounts().map((acc) => ({
-      ...acc.profile,
-      isDemoSample: false,
-    }));
+    const seenEmails = new Set<string>();
+    const realProfiles = getRegisteredAccounts()
+      .map((acc) => ({
+        ...acc.profile,
+        isDemoSample: false,
+      }))
+      .filter((p) => {
+        const key = p.email.toLowerCase();
+        if (seenEmails.has(key)) return false;
+        seenEmails.add(key);
+        return true;
+      });
     setCandidates((prev) => {
       const realEmails = new Set(realProfiles.map((p) => p.email.toLowerCase()));
       const remaining = prev.filter((c) => !realEmails.has(c.email.toLowerCase()));
@@ -196,56 +203,6 @@ export function App() {
     } catch {
       // Ignore storage parse error
     }
-
-    // Handle redirect back from Gmail "Confirm your mail" / Magic Link
-    const hasEmailCallback =
-      window.location.hash.includes('access_token=') ||
-      window.location.search.includes('email_verified=1');
-
-    if (hasEmailCallback) {
-      supabase.auth.getSession().then(({ data }) => {
-        const verifiedEmail = data.session?.user?.email?.toLowerCase();
-        if (verifiedEmail) {
-          localStorage.setItem('roomie_email_confirmed_address', verifiedEmail);
-          const existing = getRegisteredAccounts().find(
-            (a) => a.email.toLowerCase() === verifiedEmail
-          );
-          if (existing) {
-            setCurrentUser(existing.profile);
-            setIsAuthenticated(true);
-            setActiveTab('overview');
-          } else {
-            setAuthInitialMode('signup');
-            setAuthModalOpen(true);
-          }
-        } else {
-          setAuthInitialMode('signup');
-          setAuthModalOpen(true);
-        }
-        window.history.replaceState({}, document.title, window.location.pathname);
-      });
-    }
-
-    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_IN' && session?.user?.email) {
-        const verifiedEmail = session.user.email.toLowerCase();
-        localStorage.setItem('roomie_email_confirmed_address', verifiedEmail);
-        const existing = getRegisteredAccounts().find(
-          (a) => a.email.toLowerCase() === verifiedEmail
-        );
-        if (existing) {
-          setCurrentUser(existing.profile);
-          setIsAuthenticated(true);
-        } else if (localStorage.getItem('roomie_pending_signup_draft')) {
-          setAuthInitialMode('signup');
-          setAuthModalOpen(true);
-        }
-      }
-    });
-
-    return () => {
-      authListener.subscription.unsubscribe();
-    };
   }, []);
 
   // Save state to localStorage on updates and sync to account store
@@ -823,7 +780,14 @@ export function App() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {candidates.slice(0, 3).map((cand) => {
+                  {candidates
+                    .filter(
+                      (c) =>
+                        c.id !== currentUser.id &&
+                        c.email.toLowerCase() !== currentUser.email.toLowerCase()
+                    )
+                    .slice(0, 3)
+                    .map((cand) => {
                     const rep = calculateCompatibility(currentUser, cand);
                     return (
                       <div

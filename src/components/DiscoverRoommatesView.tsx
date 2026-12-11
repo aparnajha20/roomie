@@ -63,9 +63,14 @@ export const DiscoverRoommatesView: React.FC<DiscoverRoommatesViewProps> = ({
   const [inspectedCandidate, setInspectedCandidate] = useState<UserProfile | null>(null);
   const [photoIdx, setPhotoIdx] = useState<number>(0);
 
-  // Compute live compatibility reports for every candidate
+  // Compute live compatibility reports for every candidate (never show current user)
   const enrichedCandidates = candidates
-    .filter((c) => c.id !== currentUser.id && c.accountStatus === 'active')
+    .filter(
+      (c) =>
+        c.id !== currentUser.id &&
+        c.email.toLowerCase() !== currentUser.email.toLowerCase() &&
+        c.accountStatus === 'active'
+    )
     .map((candidate) => ({
       candidate,
       report: calculateCompatibility(currentUser, candidate),
