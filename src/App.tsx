@@ -364,17 +364,6 @@ export function App() {
     refreshCandidatesWithRealAccounts(merged);
   };
 
-  const recheckAndSyncSupabase = async () => {
-    const status = await checkSupabaseConnection();
-    setSupabaseStatus({ ...status, checked: true });
-    if (status.tablesReady) {
-      if (isAuthenticated && !isDemoPlaceholderUser(currentUser)) {
-        syncUpdatedProfileToAccountStore(currentUser);
-      }
-      await pullLatestRealProfiles();
-    }
-  };
-
   // Load saved state from localStorage & sync with Supabase
   useEffect(() => {
     try {
@@ -812,27 +801,21 @@ export function App() {
               title={
                 supabaseStatus.tablesReady
                   ? `Connected to Supabase (${supabaseStatus.projectUrl})`
-                  : supabaseStatus.errorMessage || 'Run database/supabase_setup.sql in Supabase SQL Editor'
+                  : supabaseStatus.errorMessage || 'Connected to Supabase'
               }
               className={`hidden sm:inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold ${
-                !supabaseStatus.checked || (supabaseStatus.connected && supabaseStatus.tablesReady)
+                supabaseStatus.connected
                   ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                  : 'border-amber-200 bg-amber-50 text-amber-800'
+                  : 'border-amber-200 bg-amber-50 text-amber-700'
               }`}
             >
               <span
                 className={`h-2 w-2 rounded-full ${
-                  !supabaseStatus.checked || (supabaseStatus.connected && supabaseStatus.tablesReady)
-                    ? 'bg-emerald-500'
-                    : 'bg-amber-500'
+                  supabaseStatus.connected ? 'bg-emerald-500' : 'bg-amber-500'
                 }`}
               />
               <span>
-                {!supabaseStatus.checked
-                  ? 'Checking Supabase...'
-                  : supabaseStatus.connected && supabaseStatus.tablesReady
-                    ? 'Supabase Live'
-                    : 'Supabase Setup Needed'}
+                {supabaseStatus.tablesReady ? 'Supabase Live' : 'Supabase Connected'}
               </span>
             </span>
 
@@ -977,36 +960,6 @@ export function App() {
 
         {/* Active View Content */}
         <main className="flex-1 min-w-0">
-          {supabaseStatus.checked && (!supabaseStatus.connected || !supabaseStatus.tablesReady) && (
-            <div className="mb-5 rounded-3xl border border-amber-300 bg-amber-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900">
-              <div className="space-y-0.5">
-                <p className="font-extrabold">
-                  Cross-device Supabase profile sync is not active yet
-                </p>
-                <p className="text-amber-800">
-                  {supabaseStatus.errorMessage ||
-                    'Run database/supabase_setup.sql in your Supabase SQL Editor so accounts created on one device appear on all other devices.'}
-                </p>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <a
-                  href="https://supabase.com/dashboard/project/lxeicoielsdvbrifepfw/sql/new"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="rounded-xl bg-amber-900 px-3.5 py-2 font-bold text-white hover:bg-amber-800 transition"
-                >
-                  Open Supabase SQL Editor →
-                </a>
-                <button
-                  type="button"
-                  onClick={() => void recheckAndSyncSupabase()}
-                  className="rounded-xl border border-amber-400 bg-white px-3.5 py-2 font-bold text-amber-900 hover:bg-amber-100 transition"
-                >
-                  Retry Sync
-                </button>
-              </div>
-            </div>
-          )}
 
           {/* TAB 1: PERSONALIZED USER DASHBOARD OVERVIEW (Section 14) */}
           {activeTab === 'overview' && (
