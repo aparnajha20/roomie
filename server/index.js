@@ -1,7 +1,10 @@
 import 'dotenv/config';
 import express from 'express';
+import fs from 'fs';
 import http from 'http';
+import path from 'path';
 import crypto from 'crypto';
+import { fileURLToPath } from 'url';
 import nodemailer from 'nodemailer';
 import { Server as SocketIOServer } from 'socket.io';
 
@@ -61,6 +64,17 @@ export function createRoomieApiMiddleware() {
   app.use(express.json({ limit: '5mb' }));
 
   const registeredAccounts = new Map();
+
+  // Expose public client config at runtime for cloud deployments (GCP Cloud Run, AWS, Azure, DigitalOcean)
+  app.get('/env-config.js', (_req, res) => {
+    const publicEnv = {
+      VITE_SUPABASE_URL: process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '',
+      VITE_SUPABASE_PUBLISHABLE_KEY:
+        process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || '',
+    };
+    res.type('application/javascript');
+    res.send(`window.__ROOMIE_ENV__ = ${JSON.stringify(publicEnv)};`);
+  });
 
   app.get('/api/health', (_req, res) => {
     res.json({
@@ -394,7 +408,21 @@ if (
   process.argv[1] &&
   process.argv[1].replace(/\\/g, '/').endsWith('/server/index.js')
 ) {
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  const distDir = path.resolve(__dirname, '..', 'dist');
   const app = createRoomieApiMiddleware();
+
+  // Serve built Vite frontend in production cloud deployments (AWS, GCP, Azure, DigitalOcean)
+  if (fs.existsSync(distDir)) {
+    app.use(express.static(distDir));
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api') || req.path.startsWith('/socket.io')) {
+        return next();
+      }
+      return res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
   const server = http.createServer(app);
 
   const io = new SocketIOServer(server, {
@@ -407,11 +435,11 @@ if (
     });
   });
 
-  const PORT = process.env.PORT || 4000;
+  const PORT = Number(process.env.PORT || 8080);
 
-  server.listen(PORT, () => {
+  server.listen(PORT, '0.0.0.0', () => {
     console.log(
-      `Roomie Express + Socket.io API Server listening on http://localhost:${PORT}`
+      `Roomie Express + Socket.io Production Server listening on http://0.0.0.0:${PORT}`
     );
   });
 }

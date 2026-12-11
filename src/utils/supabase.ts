@@ -1,14 +1,18 @@
-
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabasePublishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+const runtimeEnv =
+  typeof window !== 'undefined' ? (window as any).__ROOMIE_ENV__ || {} : {};
 
-if (!supabaseUrl || !supabasePublishableKey) {
-  throw new Error('Supabase environment variables are missing. Check your .env file.');
-}
+const supabaseUrl =
+  import.meta.env.VITE_SUPABASE_URL || runtimeEnv.VITE_SUPABASE_URL || '';
+const supabasePublishableKey =
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+  runtimeEnv.VITE_SUPABASE_PUBLISHABLE_KEY ||
+  '';
+
+export const isSupabaseConfigured = Boolean(supabaseUrl && supabasePublishableKey);
 
 export const supabase = createClient(
-  supabaseUrl,
-  supabasePublishableKey
+  supabaseUrl || 'https://placeholder.supabase.co',
+  supabasePublishableKey || 'placeholder-key'
 );

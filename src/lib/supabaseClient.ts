@@ -1,10 +1,12 @@
-import { supabase } from '../utils/supabase';
+import { isSupabaseConfigured, supabase } from '../utils/supabase';
 import { PropertyListing, UserProfile } from '../types/roomie';
 
 const env = (import.meta as any).env || {};
+const runtimeEnv =
+  typeof window !== 'undefined' ? (window as any).__ROOMIE_ENV__ || {} : {};
 
 export const SUPABASE_URL: string =
-  env.VITE_SUPABASE_URL || 'https://lxeicoielsdvbrifepfw.supabase.co';
+  env.VITE_SUPABASE_URL || runtimeEnv.VITE_SUPABASE_URL || '';
 
 export { supabase };
 
@@ -36,6 +38,14 @@ async function withTimeout<T>(promise: Promise<T>, ms = 4000, fallback: T): Prom
  * Verifies live connectivity to the configured Supabase project and checks if `roomie_profiles` table exists.
  */
 export async function checkSupabaseConnection(): Promise<SupabaseStatus> {
+  if (!isSupabaseConfigured) {
+    return {
+      connected: false,
+      tablesReady: false,
+      projectUrl: SUPABASE_URL,
+      errorMessage: 'Supabase environment variables are not configured.',
+    };
+  }
   try {
     const { error } = await supabase.from('roomie_profiles').select('id').limit(1);
     if (!error) {
