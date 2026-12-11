@@ -57,7 +57,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const faqs = [
     {
       q: 'How does the Roomie Compatibility Score actually work?',
-      a: 'Unlike generic flatmate groups, Roomie calculates a real weighted score across 55 questions in 10 categories: Budget & Finances (25%), Daily Lifestyle & Habits (25%), Cleanliness Standards (15%), Sleep & Noise (10%), Social & Guest Boundaries (10%), Personality & Conflict Style (10%), and Kitchen Habits (5%). Mandatory dealbreakers automatically filter out incompatible profiles.',
+      a: 'Unlike random flatmate groups, Roomie matches you based on your real day-to-day preferences — monthly rent budget, sleep hours, cleanliness, food habits, and guest boundaries — with dealbreaker filters so you only meet people you can comfortably live with.',
     },
     {
       q: 'Are my personal habits (like smoking, drinking, or relationship boundaries) public?',
@@ -183,7 +183,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     <div className="sm:col-span-7 space-y-2 px-2">
                       <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-lavender-600">
                         <CheckCircle2 className="h-4 w-4" />
-                        <span>55-Point Lifestyle Compatibility Engine</span>
+                        <span>Lifestyle-First Roommate Matching</span>
                       </div>
                       <p className="text-sm font-semibold text-charcoal-900">
                         “We matched at 94% on Roomie — same 11 PM sleep schedule, filter coffee ritual, and ₹18k Indiranagar budget.”
@@ -323,20 +323,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             {[
               {
                 step: '01',
-                title: 'Answer 55 Fun Questions',
-                desc: 'Share your sleep hours, cleanliness standards, food habits, guest boundaries, and monthly budget in a conversational quiz.',
+                title: 'Answer Quick Lifestyle Questions',
+                desc: 'Share your sleep hours, cleanliness standards, food habits, guest boundaries, and monthly budget in a short quiz.',
                 icon: Sliders,
               },
               {
                 step: '02',
-                title: 'Discover Weighted Matches',
-                desc: 'Swipe through verified profiles ranked by our 7-pillar Compatibility Engine — with automatic dealbreaker filtering.',
+                title: 'Discover Great Matches',
+                desc: 'Browse profiles ranked by your real living preferences — with dealbreaker filters so nothing catches you off guard.',
                 icon: Sparkles,
               },
               {
                 step: '03',
-                title: 'Chat & Schedule a Video Call',
-                desc: 'Unlock real-time chat, use Roomie AI icebreakers to discuss house ground rules, and schedule a video call or cafe meetup.',
+                title: 'Chat & Meet Over Coffee',
+                desc: 'Message your matches directly, share apartment photos, and meet at a nearby cafe before moving in.',
                 icon: MessageSquareHeart,
               },
               {
@@ -680,7 +680,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
               <h3 className="text-lg font-bold text-charcoal-900">Safe Meetup Protocol</h3>
               <p className="text-xs text-charcoal-600 leading-relaxed">
-                Schedule an in-app video call or meet in a public cafe first. Never transfer a security deposit or token
+                Meet at a busy public cafe first. Never transfer a security deposit or token
                 advance before visiting the property in person and meeting the landlord.
               </p>
             </div>
@@ -781,7 +781,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 Ready to meet a roommate who actually matches your lifestyle?
               </h2>
               <p className="text-sm text-cream-200 leading-relaxed">
-                Take the 55-question Roomie Lifestyle Quiz in under 3 minutes or explore verified profiles and rooms across
+                Answer a few quick lifestyle questions in under 2 minutes or explore verified profiles and rooms across
                 Bangalore, Gurugram, Mumbai, Pune, Delhi, Noida, and Hyderabad.
               </p>
               <div className="flex flex-wrap justify-center gap-4 pt-2">

@@ -348,7 +348,7 @@ export function App() {
     pushNotification({
       type: 'match',
       title: `New ${report.overallScore}% Match with ${targetProfile.fullName}!`,
-      body: `You both matched in ${targetProfile.currentCity}. Start chatting or schedule a video intro!`,
+      body: `You both matched in ${targetProfile.currentCity}. Say hi or plan a coffee meetup!`,
       actionTab: 'messages',
     });
   };
@@ -766,7 +766,7 @@ export function App() {
                       Top Recommended Roommates for You
                     </h2>
                     <p className="text-xs text-charcoal-600">
-                      Calculated live from your 55 questionnaire answers
+                      Matched directly from your lifestyle preferences
                     </p>
                   </div>
                   <button
@@ -1322,7 +1322,7 @@ export function App() {
         {[
           { id: 'overview', label: 'Home', icon: Home },
           { id: 'discover', label: 'Discover', icon: Compass },
-          { id: 'quiz', label: '55-Q Quiz', icon: Sliders },
+          { id: 'quiz', label: 'Quiz', icon: Sliders },
           { id: 'rooms', label: 'Rooms', icon: Building2 },
           { id: 'messages', label: 'Chat', icon: MessageSquare },
           { id: 'roomie-ai', label: 'Roomie AI', icon: Sparkles },
@@ -1350,7 +1350,7 @@ export function App() {
           open={Boolean(newMatchModalUser)}
           onClose={() => setNewMatchModalUser(null)}
           title={`It’s a Roommate Match with ${newMatchModalUser.fullName.split(' ')[0]}! 🎉`}
-          subtitle="Mutual compatibility unlocked — start a conversation or schedule a video intro."
+          subtitle="You matched — start a conversation or suggest a coffee meetup."
           maxWidthClass="max-w-md"
         >
           {(() => {
