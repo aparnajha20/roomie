@@ -35,11 +35,17 @@ import {
 } from './types/roomie';
 import {
   DEFAULT_CURRENT_USER,
+  DEMO_PROFILES,
   DEMO_PROPERTIES,
   INITIAL_CLEANING_TASKS,
   INITIAL_REMINDERS,
   INITIAL_SHARED_EXPENSES,
 } from './data/demoData';
+
+const SAMPLE_GUIDE_PROFILES: UserProfile[] = DEMO_PROFILES.slice(0, 4).map((p) => ({
+  ...p,
+  isDemoSample: true,
+}));
 import { QUIZ_QUESTIONS } from './data/quizQuestions';
 import { calculateCompatibility } from './lib/compatibilityEngine';
 import {
@@ -267,7 +273,7 @@ export function App() {
     initialBundleRef.current.currentUser
   );
   const parsedInit = initialBundleRef.current.parsed;
-  const [candidates, setCandidates] = useState<UserProfile[]>([]);
+  const [candidates, setCandidates] = useState<UserProfile[]>(SAMPLE_GUIDE_PROFILES);
   const [properties, setProperties] = useState<PropertyListing[]>(
     parsedInit?.properties || DEMO_PROPERTIES
   );
@@ -331,7 +337,7 @@ export function App() {
   const [reportReason, setReportReason] = useState('Suspicious / Broker Account');
   const [reportDetails, setReportDetails] = useState('');
 
-  // Load ONLY real registered user accounts into candidates list (deduplicated by email)
+  // Load real registered user accounts first, followed by 4 sample profiles for onboarding clarity
   const refreshCandidatesWithRealAccounts = (accountsOverride?: StoredAccountRecord[]) => {
     const sourceAccounts = accountsOverride || getRegisteredAccounts();
     const seenEmails = new Set<string>();
@@ -347,7 +353,10 @@ export function App() {
         seenEmails.add(key);
         return true;
       });
-    setCandidates(realProfiles);
+    const sampleExtras = SAMPLE_GUIDE_PROFILES.filter(
+      (s) => !seenEmails.has(s.email.toLowerCase())
+    );
+    setCandidates([...realProfiles, ...sampleExtras]);
   };
 
   const pullLatestRealProfiles = async () => {
@@ -655,6 +664,38 @@ export function App() {
     });
   };
 
+  const openChatWithPartner = (partnerId: string) => {
+    const targetProfile = candidates.find((c) => c.id === partnerId);
+    if (targetProfile) {
+      const compScore = calculateCompatibility(currentUser, targetProfile).overallScore;
+      setConversations((prev) => {
+        if (prev.some((c) => c.partnerId === partnerId)) return prev;
+        return [
+          {
+            id: `conv-${partnerId}`,
+            partnerId,
+            matchedAt: 'Just now',
+            compatibilityScore: compScore,
+            messages: [
+              {
+                id: `msg-intro-${Date.now()}`,
+                conversationId: `conv-${partnerId}`,
+                senderId: partnerId,
+                type: 'text',
+                content: `Hi ${currentUser.fullName.split(' ')[0]}! We have a ${compScore}% compatibility match in ${targetProfile.currentCity}. Feel free to ask about move-in dates or flat preferences.`,
+                timestamp: 'Just now',
+                isRead: false,
+              },
+            ],
+          },
+          ...prev,
+        ];
+      });
+    }
+    setActiveChatPartnerId(partnerId);
+    setActiveTab('messages');
+  };
+
   const handleSubmitSafetyReport = (e: React.FormEvent) => {
     e.preventDefault();
     if (!reportModalTarget) return;
@@ -684,8 +725,7 @@ export function App() {
   const recommendedProfiles = candidates.filter(
     (c) =>
       c.id !== currentUser.id &&
-      c.email.toLowerCase() !== currentUser.email.toLowerCase() &&
-      !isDemoPlaceholderUser(c)
+      c.email.toLowerCase() !== currentUser.email.toLowerCase()
   );
   const answeredQuizCount = QUIZ_QUESTIONS.filter((q) => Boolean(currentUser.quizAnswers[q.id])).length;
   const quizCompletionPct = Math.round((answeredQuizCount / QUIZ_QUESTIONS.length) * 100);
@@ -1088,8 +1128,8 @@ export function App() {
                 </div>
 
                 {recommendedProfiles.length > 0 ? (
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    {recommendedProfiles.slice(0, 3).map((cand) => {
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                    {recommendedProfiles.slice(0, 4).map((cand) => {
                       const rep = calculateCompatibility(currentUser, cand);
                       return (
                         <div
@@ -1101,16 +1141,23 @@ export function App() {
                               src={cand.photos[0]}
                               alt={cand.fullName}
                               loading="lazy"
-                              className="h-14 w-14 rounded-2xl object-cover"
+                              className="h-14 w-14 rounded-2xl object-cover shrink-0"
                             />
-                            <div>
-                              <span className="inline-block rounded-full bg-lavender-100 px-2.5 py-0.5 text-[10px] font-extrabold text-lavender-700">
-                                {rep.overallScore}% Compatible
-                              </span>
-                              <h3 className="text-sm font-extrabold text-charcoal-900 mt-0.5">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1">
+                                <span className="inline-block rounded-full bg-lavender-100 px-2.5 py-0.5 text-[10px] font-extrabold text-lavender-700">
+                                  {rep.overallScore}% Match
+                                </span>
+                                {cand.isDemoSample && (
+                                  <span className="inline-block rounded-full bg-cream-200 px-2 py-0.5 text-[9px] font-bold text-charcoal-700">
+                                    Sample
+                                  </span>
+                                )}
+                              </div>
+                              <h3 className="text-sm font-extrabold text-charcoal-900 mt-0.5 truncate">
                                 {cand.fullName}, {cand.age}
                               </h3>
-                              <p className="text-[11px] text-charcoal-600">
+                              <p className="text-[11px] text-charcoal-600 truncate">
                                 {cand.preferredLocality}, {cand.currentCity}
                               </p>
                             </div>
@@ -1129,10 +1176,7 @@ export function App() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => {
-                                setActiveChatPartnerId(cand.id);
-                                setActiveTab('messages');
-                              }}
+                              onClick={() => openChatWithPartner(cand.id)}
                               className="flex-1 rounded-xl bg-charcoal-900 py-2 text-xs font-bold text-white hover:bg-lavender-600"
                             >
                               Message
@@ -1195,10 +1239,7 @@ export function App() {
                   dealbreakers: { ...prev.dealbreakers, ...updated },
                 }))
               }
-              onOpenChatWith={(id) => {
-                setActiveChatPartnerId(id);
-                setActiveTab('messages');
-              }}
+              onOpenChatWith={openChatWithPartner}
               onOpenReportModal={(id, name, type) => setReportModalTarget({ id, name, type })}
               onAskRoomieAI={(id) => {
                 setAiTargetCandidateId(id);
@@ -1623,7 +1664,7 @@ export function App() {
           {/* TAB 12: ADMIN MODERATION PANEL */}
           {activeTab === 'admin' && (
             <AdminPanelView
-              users={[currentUser, ...recommendedProfiles]}
+              users={[currentUser, ...recommendedProfiles.filter((u) => !u.isDemoSample)]}
               properties={properties}
               reports={reports}
               onToggleSuspendUser={(userId) =>
