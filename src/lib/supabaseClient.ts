@@ -89,16 +89,31 @@ export async function checkSupabaseConnection(): Promise<SupabaseStatus> {
 }
 
 /**
- * One-time cleanup of old accounts in Supabase `roomie_profiles` so the database starts fresh.
+ * One-time cleanup of old local test accounts while keeping the user's original account (`aparnajha770@gmail.com`).
  */
 export async function clearOldSupabaseAccountsOnce(): Promise<void> {
-  const RESET_FLAG = 'roomie_clean_reset_v3_done';
+  const RESET_FLAG = 'roomie_keep_original_v4_done';
+  const KEEP_EMAIL = 'aparnajha770@gmail.com';
   try {
     if (localStorage.getItem(RESET_FLAG) === 'true') return;
     localStorage.removeItem('roomie_registered_accounts_v2');
     localStorage.removeItem('roomie_registered_accounts_v1');
     localStorage.removeItem('roomie_platform_state_v1');
-    await supabase.from('roomie_profiles').delete().neq('id', '');
+    localStorage.removeItem('roomie_pending_signup_draft');
+    localStorage.removeItem('roomie_email_confirmed_address');
+
+    // Keep only the original account in clean local account storage
+    const rawClean = localStorage.getItem('roomie_accounts_clean_v3');
+    if (rawClean) {
+      const parsed = JSON.parse(rawClean);
+      if (Array.isArray(parsed)) {
+        const filtered = parsed.filter(
+          (acc: any) => String(acc?.email || '').toLowerCase() === KEEP_EMAIL
+        );
+        localStorage.setItem('roomie_accounts_clean_v3', JSON.stringify(filtered));
+      }
+    }
+
     localStorage.setItem(RESET_FLAG, 'true');
   } catch {
     localStorage.setItem(RESET_FLAG, 'true');

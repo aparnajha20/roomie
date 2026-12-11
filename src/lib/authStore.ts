@@ -3,7 +3,6 @@ import { DEFAULT_CURRENT_USER } from '../data/demoData';
 import {
   checkDuplicateInSupabase,
   fetchAccountsFromSupabase,
-  supabase,
   upsertAccountToSupabase,
 } from './supabaseClient';
 
@@ -361,49 +360,6 @@ export async function syncAccountsFromSupabase(): Promise<StoredAccountRecord[]>
   const merged = Array.from(byEmail.values());
   saveRegisteredAccounts(merged);
   return merged;
-}
-
-/**
- * Verifies whether an account exists for Forgot Password and requests a reset email via Supabase.
- */
-export async function requestPasswordReset(
-  email: string
-): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
-  const normalizedEmail = email.trim().toLowerCase();
-  if (!normalizedEmail || !normalizedEmail.includes('@')) {
-    return { ok: false, error: 'Please enter a valid Email ID.' };
-  }
-
-  let account = findAccountByEmailOrPhone(normalizedEmail);
-  if (!account) {
-    await syncAccountsFromSupabase();
-    account = findAccountByEmailOrPhone(normalizedEmail);
-  }
-
-  if (!account) {
-    return {
-      ok: false,
-      error: `No registered account found for "${normalizedEmail}". Please Sign Up first.`,
-    };
-  }
-
-  try {
-    const redirectTo =
-      typeof window !== 'undefined' ? window.location.origin : undefined;
-    const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
-      redirectTo,
-    });
-    if (error && !error.message.toLowerCase().includes('rate limit')) {
-      return { ok: false, error: error.message };
-    }
-  } catch {
-    // Ignore transient email dispatch errors
-  }
-
-  return {
-    ok: true,
-    message: `Password reset instructions sent to ${normalizedEmail}. Check your inbox (and spam folder).`,
-  };
 }
 
 /**

@@ -2,12 +2,10 @@ import React, { useEffect, useState } from 'react';
 import {
   Eye,
   EyeOff,
-  CheckCircle2,
   AlertCircle,
   Upload,
   Trash2,
   ShieldCheck,
-  ArrowLeft,
 } from 'lucide-react';
 import { LightDismissDialog } from './LightDismissDialog';
 import { SUPPORTED_CITIES } from '../data/demoData';
@@ -18,7 +16,6 @@ import {
   evaluatePasswordStrength,
   isEmailAlreadyUsed,
   registerUserAccount,
-  requestPasswordReset,
 } from '../lib/authStore';
 
 interface AuthModalProps {
@@ -34,7 +31,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onClose,
   onSuccessAuth,
 }) => {
-  const [mode, setMode] = useState<'login' | 'signup' | 'reset'>(initialMode);
+  const [mode, setMode] = useState<'login' | 'signup'>(initialMode);
   const [showPassword, setShowPassword] = useState(false);
 
   // Core Account & Profile Fields (Single Clean Step)
@@ -54,13 +51,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [uploadedPhotos, setUploadedPhotos] = useState<string[]>([]);
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     setMode(initialMode);
     setErrorMsg(null);
-    setInfoMsg(null);
     setLoading(false);
     setShowPassword(false);
   }, [initialMode, open]);
@@ -85,24 +80,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
-    setInfoMsg(null);
-
-    if (mode === 'reset') {
-      setLoading(true);
-      try {
-        const res = await requestPasswordReset(email);
-        if (!res.ok) {
-          setErrorMsg(res.error);
-          return;
-        }
-        setInfoMsg(res.message);
-      } catch (err: any) {
-        setErrorMsg(err?.message || 'Unable to process password reset request.');
-      } finally {
-        setLoading(false);
-      }
-      return;
-    }
 
     if (mode === 'login') {
       if (!email.trim() || !password) {
@@ -182,79 +159,47 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     <LightDismissDialog
       open={open}
       onClose={onClose}
-      title={
-        mode === 'signup'
-          ? 'Create Your Roomie Account'
-          : mode === 'login'
-          ? 'Sign In to Roomie'
-          : 'Reset Your Password'
-      }
+      title={mode === 'signup' ? 'Create Your Roomie Account' : 'Sign In to Roomie'}
       subtitle={
         mode === 'signup'
           ? 'Set up your profile in one quick step'
-          : mode === 'login'
-          ? 'Welcome back — enter your email and password'
-          : 'Enter your registered Email ID to receive reset instructions'
+          : 'Welcome back — enter your email and password'
       }
       maxWidthClass="max-w-lg"
     >
       <div className="space-y-4">
         {/* Mode Switcher Tabs */}
-        {mode !== 'reset' ? (
-          <div className="grid grid-cols-2 rounded-2xl bg-cream-100 p-1 text-xs font-bold">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('login');
-                setErrorMsg(null);
-                setInfoMsg(null);
-              }}
-              className={`rounded-xl py-2.5 transition ${
-                mode === 'login' ? 'bg-white text-charcoal-900 shadow-sm' : 'text-charcoal-600'
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('signup');
-                setErrorMsg(null);
-                setInfoMsg(null);
-              }}
-              className={`rounded-xl py-2.5 transition ${
-                mode === 'signup' ? 'bg-white text-charcoal-900 shadow-sm' : 'text-charcoal-600'
-              }`}
-            >
-              Sign Up
-            </button>
-          </div>
-        ) : (
+        <div className="grid grid-cols-2 rounded-2xl bg-cream-100 p-1 text-xs font-bold">
           <button
             type="button"
             onClick={() => {
               setMode('login');
               setErrorMsg(null);
-              setInfoMsg(null);
             }}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-lavender-700 hover:underline"
+            className={`rounded-xl py-2.5 transition ${
+              mode === 'login' ? 'bg-white text-charcoal-900 shadow-sm' : 'text-charcoal-600'
+            }`}
           >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Back to Sign In</span>
+            Sign In
           </button>
-        )}
+          <button
+            type="button"
+            onClick={() => {
+              setMode('signup');
+              setErrorMsg(null);
+            }}
+            className={`rounded-xl py-2.5 transition ${
+              mode === 'signup' ? 'bg-white text-charcoal-900 shadow-sm' : 'text-charcoal-600'
+            }`}
+          >
+            Sign Up
+          </button>
+        </div>
 
         {errorMsg && (
           <div className="rounded-2xl bg-coral-50 border border-coral-200 p-3 text-xs font-semibold text-coral-600 flex items-start gap-2">
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
             <span>{errorMsg}</span>
-          </div>
-        )}
-
-        {infoMsg && (
-          <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3 text-xs font-semibold text-emerald-700 flex items-start gap-2">
-            <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
-            <span>{infoMsg}</span>
           </div>
         )}
 
@@ -308,90 +253,73 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </div>
 
           {/* Password Field */}
-          {mode !== 'reset' && (
-            <div className="roomie-field space-y-2">
-              <div className="flex items-center justify-between">
-                <label htmlFor="auth-password" className="block text-xs font-bold text-charcoal-800">
-                  Password *
-                </label>
-                {mode === 'login' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('reset');
-                      setErrorMsg(null);
-                      setInfoMsg(null);
-                    }}
-                    className="text-[11px] font-semibold text-lavender-600 hover:underline"
-                  >
-                    Forgot password?
-                  </button>
-                )}
-              </div>
+          <div className="roomie-field space-y-2">
+            <label htmlFor="auth-password" className="block text-xs font-bold text-charcoal-800">
+              Password *
+            </label>
 
-              <div className="relative">
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  id="auth-password"
-                  name={mode === 'signup' ? 'new-password' : 'current-password'}
-                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                  required
-                  minLength={mode === 'signup' ? 8 : 1}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={
-                    mode === 'signup' ? 'Min 8 chars, number & upper/symbol' : 'Enter your password'
-                  }
-                  className="w-full rounded-xl border border-cream-300 bg-white px-3.5 py-2.5 pr-12 text-sm focus:border-lavender-500 focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((s) => !s)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-3 top-2.5 text-charcoal-600 hover:text-charcoal-900"
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-
-              {mode === 'signup' && password.length > 0 && (
-                <div className="space-y-1.5 pt-0.5">
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {[1, 2, 3, 4].map((idx) => (
-                      <div
-                        key={idx}
-                        className={`h-1.5 rounded-full ${
-                          strength.score >= idx
-                            ? strength.score >= 3
-                              ? 'bg-emerald-500'
-                              : 'bg-amber-500'
-                            : 'bg-cream-200'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                  <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] font-semibold text-charcoal-600">
-                    <span className={strength.checks.minLength ? 'text-emerald-700' : ''}>
-                      {strength.checks.minLength ? '✓' : '○'} 8+ chars
-                    </span>
-                    <span className={strength.checks.hasNumber ? 'text-emerald-700' : ''}>
-                      {strength.checks.hasNumber ? '✓' : '○'} 1 number
-                    </span>
-                    <span
-                      className={
-                        strength.checks.hasUpperAndLower || strength.checks.hasSpecial
-                          ? 'text-emerald-700'
-                          : ''
-                      }
-                    >
-                      {strength.checks.hasUpperAndLower || strength.checks.hasSpecial ? '✓' : '○'}{' '}
-                      Upper/lower or symbol
-                    </span>
-                  </div>
-                </div>
-              )}
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                id="auth-password"
+                name={mode === 'signup' ? 'new-password' : 'current-password'}
+                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                required
+                minLength={mode === 'signup' ? 8 : 1}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={
+                  mode === 'signup' ? 'Min 8 chars, number & upper/symbol' : 'Enter your password'
+                }
+                className="w-full rounded-xl border border-cream-300 bg-white px-3.5 py-2.5 pr-12 text-sm focus:border-lavender-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((s) => !s)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-3 top-2.5 text-charcoal-600 hover:text-charcoal-900"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
             </div>
-          )}
+
+            {mode === 'signup' && password.length > 0 && (
+              <div className="space-y-1.5 pt-0.5">
+                <div className="grid grid-cols-4 gap-1.5">
+                  {[1, 2, 3, 4].map((idx) => (
+                    <div
+                      key={idx}
+                      className={`h-1.5 rounded-full ${
+                        strength.score >= idx
+                          ? strength.score >= 3
+                            ? 'bg-emerald-500'
+                            : 'bg-amber-500'
+                          : 'bg-cream-200'
+                      }`}
+                    />
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] font-semibold text-charcoal-600">
+                  <span className={strength.checks.minLength ? 'text-emerald-700' : ''}>
+                    {strength.checks.minLength ? '✓' : '○'} 8+ chars
+                  </span>
+                  <span className={strength.checks.hasNumber ? 'text-emerald-700' : ''}>
+                    {strength.checks.hasNumber ? '✓' : '○'} 1 number
+                  </span>
+                  <span
+                    className={
+                      strength.checks.hasUpperAndLower || strength.checks.hasSpecial
+                        ? 'text-emerald-700'
+                        : ''
+                    }
+                  >
+                    {strength.checks.hasUpperAndLower || strength.checks.hasSpecial ? '✓' : '○'}{' '}
+                    Upper/lower or symbol
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* Profile Details right inside the single Sign-Up step */}
           {mode === 'signup' && (
@@ -607,14 +535,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             {loading
               ? mode === 'signup'
                 ? 'Creating Account...'
-                : mode === 'login'
-                ? 'Signing In...'
-                : 'Sending Reset Link...'
+                : 'Signing In...'
               : mode === 'signup'
               ? 'Create Account & Enter Roomie →'
-              : mode === 'login'
-              ? 'Sign In'
-              : 'Send Password Reset Link'}
+              : 'Sign In'}
           </button>
         </form>
 
