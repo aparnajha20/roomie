@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Home,
   Compass,
@@ -48,6 +48,7 @@ import {
 import { QUIZ_QUESTIONS } from './data/quizQuestions';
 import { calculateCompatibility } from './lib/compatibilityEngine';
 import {
+  findAccountByEmailOrPhone,
   getRegisteredAccounts,
   syncAccountsFromSupabase,
   syncUpdatedProfileToAccountStore,
@@ -86,29 +87,156 @@ export type DashboardTab =
   | 'admin';
 
 const STORAGE_KEY = 'roomie_platform_clean_v3';
+const SESSION_KEY = 'roomie_active_session_v1';
+
+interface SavedSessionMeta {
+  email: string;
+  id: string;
+  activeTab?: DashboardTab;
+}
+
+const isDemoPlaceholderUser = (user?: UserProfile | null): boolean =>
+  !user ||
+  user.id === 'user-me' ||
+  user.id === 'user-current' ||
+  user.email?.toLowerCase() === 'aarav.sharma@roomie.in';
+
+const readSavedSessionMeta = (): SavedSessionMeta | null => {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SavedSessionMeta;
+    if (parsed?.email && parsed?.id) return parsed;
+  } catch {
+    // Ignore storage parse error
+  }
+  return null;
+};
+
+const writeSavedSessionMeta = (user: UserProfile, activeTab?: DashboardTab) => {
+  try {
+    if (isDemoPlaceholderUser(user)) return;
+    localStorage.setItem(
+      SESSION_KEY,
+      JSON.stringify({ email: user.email, id: user.id, activeTab })
+    );
+  } catch {
+    // Ignore storage errors
+  }
+};
+
+const clearSavedSessionMeta = () => {
+  try {
+    localStorage.removeItem(SESSION_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+};
+
+const readInitialAuthBundle = () => {
+  const sessionMeta = readSavedSessionMeta();
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const savedUser: UserProfile | undefined = parsed.currentUser;
+      const validSavedUser = savedUser && !isDemoPlaceholderUser(savedUser) ? savedUser : null;
+
+      if (validSavedUser && (parsed.isAuthenticated === true || sessionMeta?.email)) {
+        return {
+          isAuthenticated: true,
+          currentUser: validSavedUser,
+          activeTab: sessionMeta?.activeTab || ('overview' as DashboardTab),
+          parsed,
+        };
+      }
+      if (sessionMeta?.email) {
+        const storedAcc = findAccountByEmailOrPhone(sessionMeta.email);
+        if (storedAcc && !isDemoPlaceholderUser(storedAcc.profile)) {
+          return {
+            isAuthenticated: true,
+            currentUser: storedAcc.profile,
+            activeTab: sessionMeta.activeTab || ('overview' as DashboardTab),
+            parsed,
+          };
+        }
+      }
+      return {
+        isAuthenticated: false,
+        currentUser: validSavedUser || DEFAULT_CURRENT_USER,
+        activeTab: 'overview' as DashboardTab,
+        parsed,
+      };
+    }
+  } catch {
+    // Ignore storage parse error
+  }
+
+  if (sessionMeta?.email) {
+    const storedAcc = findAccountByEmailOrPhone(sessionMeta.email);
+    if (storedAcc && !isDemoPlaceholderUser(storedAcc.profile)) {
+      return {
+        isAuthenticated: true,
+        currentUser: storedAcc.profile,
+        activeTab: sessionMeta.activeTab || ('overview' as DashboardTab),
+        parsed: null,
+      };
+    }
+  }
+
+  return {
+    isAuthenticated: false,
+    currentUser: DEFAULT_CURRENT_USER,
+    activeTab: 'overview' as DashboardTab,
+    parsed: null,
+  };
+};
 
 export function App() {
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const initialBundleRef = useRef<ReturnType<typeof readInitialAuthBundle> | null>(null);
+  if (!initialBundleRef.current) {
+    initialBundleRef.current = readInitialAuthBundle();
+  }
+  const hasMountedRef = useRef(false);
+
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(
+    initialBundleRef.current.isAuthenticated
+  );
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
   const [authInitialMode, setAuthInitialMode] = useState<'login' | 'signup'>('login');
-  const [activeTab, setActiveTab] = useState<DashboardTab>('overview');
+  const [activeTab, setActiveTab] = useState<DashboardTab>(initialBundleRef.current.activeTab);
 
   // Core Persistent Application State
-  const [currentUser, setCurrentUser] = useState<UserProfile>(DEFAULT_CURRENT_USER);
+  const [currentUser, setCurrentUser] = useState<UserProfile>(
+    initialBundleRef.current.currentUser
+  );
+  const parsedInit = initialBundleRef.current.parsed;
   const [candidates, setCandidates] = useState<UserProfile[]>(DEMO_PROFILES);
-  const [properties, setProperties] = useState<PropertyListing[]>(DEMO_PROPERTIES);
-  const [likedIds, setLikedIds] = useState<string[]>(['user-rohan', 'user-ananya']);
+  const [properties, setProperties] = useState<PropertyListing[]>(
+    parsedInit?.properties || DEMO_PROPERTIES
+  );
+  const [likedIds, setLikedIds] = useState<string[]>(
+    parsedInit?.likedIds || ['user-rohan', 'user-ananya']
+  );
   const [superLikedIds, setSuperLikedIds] = useState<string[]>([]);
   const [passedIds, setPassedIds] = useState<string[]>([]);
-  const [savedProfileIds, setSavedProfileIds] = useState<string[]>(['user-rohan', 'user-dev']);
-  const [savedPropertyIds, setSavedPropertyIds] = useState<string[]>(['prop-1', 'prop-2']);
-  const [conversations, setConversations] = useState<Conversation[]>(INITIAL_CONVERSATIONS);
+  const [savedProfileIds, setSavedProfileIds] = useState<string[]>(
+    parsedInit?.savedProfileIds || ['user-rohan', 'user-dev']
+  );
+  const [savedPropertyIds, setSavedPropertyIds] = useState<string[]>(
+    parsedInit?.savedPropertyIds || ['prop-1', 'prop-2']
+  );
+  const [conversations, setConversations] = useState<Conversation[]>(
+    parsedInit?.conversations || INITIAL_CONVERSATIONS
+  );
   const [activeChatPartnerId, setActiveChatPartnerId] = useState<string | null>('user-rohan');
   const [aiTargetCandidateId, setAiTargetCandidateId] = useState<string | null>('user-rohan');
   const [sharedExpenses, setSharedExpenses] = useState<SharedExpense[]>(INITIAL_SHARED_EXPENSES);
-  const [splitAccounts, setSplitAccounts] = useState<SplitAccount[]>(INITIAL_SPLIT_ACCOUNTS);
+  const [splitAccounts, setSplitAccounts] = useState<SplitAccount[]>(
+    parsedInit?.splitAccounts || INITIAL_SPLIT_ACCOUNTS
+  );
   const [activeSplitAccountId, setActiveSplitAccountId] = useState<string>(
-    INITIAL_SPLIT_ACCOUNTS[0]?.id || ''
+    parsedInit?.activeSplitAccountId || INITIAL_SPLIT_ACCOUNTS[0]?.id || ''
   );
   const [splitModalOpen, setSplitModalOpen] = useState<boolean>(false);
   const [splitModalInitialPartner, setSplitModalInitialPartner] = useState<UserProfile | null>(null);
@@ -158,10 +286,20 @@ export function App() {
   // Load saved state from localStorage & sync with Supabase
   useEffect(() => {
     try {
+      const sessionMeta = readSavedSessionMeta();
       clearOldSupabaseAccountsOnce().then(() => {
         checkSupabaseConnection().then((status) => setSupabaseStatus(status));
         syncAccountsFromSupabase().then(() => {
           refreshCandidatesWithRealAccounts();
+          if (sessionMeta?.email) {
+            const matchedAcc = findAccountByEmailOrPhone(sessionMeta.email);
+            if (matchedAcc && !isDemoPlaceholderUser(matchedAcc.profile)) {
+              setCurrentUser((prev) =>
+                isDemoPlaceholderUser(prev) ? matchedAcc.profile : prev
+              );
+              setIsAuthenticated(true);
+            }
+          }
         });
       });
       refreshCandidatesWithRealAccounts();
@@ -173,33 +311,6 @@ export function App() {
           });
         }
       });
-
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        const savedUser: UserProfile | undefined = parsed.currentUser;
-        const isDefaultDemoUser =
-          !savedUser ||
-          savedUser.id === 'user-me' ||
-          savedUser.id === 'user-current' ||
-          savedUser.email === 'aarav.sharma@roomie.in';
-
-        if (!isDefaultDemoUser && savedUser) {
-          setCurrentUser(savedUser);
-          if (typeof parsed.isAuthenticated === 'boolean') {
-            setIsAuthenticated(parsed.isAuthenticated);
-          }
-        } else {
-          setIsAuthenticated(false);
-        }
-        if (parsed.likedIds) setLikedIds(parsed.likedIds);
-        if (parsed.savedProfileIds) setSavedProfileIds(parsed.savedProfileIds);
-        if (parsed.savedPropertyIds) setSavedPropertyIds(parsed.savedPropertyIds);
-        if (parsed.properties) setProperties(parsed.properties);
-        if (parsed.conversations) setConversations(parsed.conversations);
-        if (parsed.splitAccounts) setSplitAccounts(parsed.splitAccounts);
-        if (parsed.activeSplitAccountId) setActiveSplitAccountId(parsed.activeSplitAccountId);
-      }
     } catch {
       // Ignore storage parse error
     }
@@ -207,34 +318,55 @@ export function App() {
 
   // Save state to localStorage on updates and sync to account store
   useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
+
     try {
-      if (
-        isAuthenticated &&
-        currentUser.id !== 'user-me' &&
-        currentUser.id !== 'user-current'
-      ) {
+      if (isAuthenticated && !isDemoPlaceholderUser(currentUser)) {
+        writeSavedSessionMeta(currentUser, activeTab);
         syncUpdatedProfileToAccountStore(currentUser);
         refreshCandidatesWithRealAccounts();
       }
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          isAuthenticated,
-          currentUser,
-          likedIds,
-          savedProfileIds,
-          savedPropertyIds,
-          properties,
-          conversations,
-          splitAccounts,
-          activeSplitAccountId,
-        })
-      );
+      const payload = {
+        isAuthenticated,
+        currentUser,
+        likedIds,
+        savedProfileIds,
+        savedPropertyIds,
+        properties,
+        conversations,
+        splitAccounts,
+        activeSplitAccountId,
+      };
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      } catch {
+        // Fallback if uploaded base64 photos exceed localStorage quota
+        const lightProperties = properties.map((p) => ({
+          ...p,
+          photos: p.photos.filter((src) => !src.startsWith('data:')).slice(0, 3),
+        }));
+        const lightUser = {
+          ...currentUser,
+          photos: currentUser.photos.slice(0, 2),
+        };
+        localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({
+            ...payload,
+            currentUser: lightUser,
+            properties: lightProperties,
+          })
+        );
+      }
     } catch {
-      // Ignore quota errors
+      // Ignore quota errors (session meta key keeps auth alive)
     }
   }, [
     isAuthenticated,
+    activeTab,
     currentUser,
     likedIds,
     savedProfileIds,
@@ -293,11 +425,13 @@ export function App() {
   };
 
   const handleSuccessAuth = (authenticatedProfile: UserProfile, isNewSignup: boolean) => {
+    const nextTab: DashboardTab = isNewSignup ? 'quiz' : 'overview';
+    writeSavedSessionMeta(authenticatedProfile, nextTab);
     setCurrentUser(authenticatedProfile);
     refreshCandidatesWithRealAccounts();
     setAuthModalOpen(false);
     setIsAuthenticated(true);
-    setActiveTab(isNewSignup ? 'quiz' : 'overview');
+    setActiveTab(nextTab);
   };
 
   const handleSwipe = (targetId: string, action: 'like' | 'super_like' | 'pass') => {
@@ -1504,8 +1638,10 @@ export function App() {
             <button
               type="button"
               onClick={() => {
+                clearSavedSessionMeta();
                 setLogoutConfirmOpen(false);
                 setIsAuthenticated(false);
+                setActiveTab('overview');
               }}
               className="flex-1 rounded-2xl bg-coral-600 py-2.5 font-bold text-white hover:bg-coral-700 transition"
             >
