@@ -141,13 +141,26 @@ export function getRegisteredAccounts(): StoredAccountRecord[] {
 }
 
 /**
- * Saves the registered user accounts array to localStorage.
+ * Saves the registered user accounts array to localStorage with a quota-safe fallback.
  */
 function saveRegisteredAccounts(accounts: StoredAccountRecord[]): void {
   try {
     localStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(accounts));
   } catch {
-    // Ignore storage quota errors
+    try {
+      const compact = accounts.map((acc) => ({
+        ...acc,
+        profile: {
+          ...acc.profile,
+          photos: acc.profile.photos
+            .filter((src) => !src.startsWith('data:') || acc.profile.photos[0] === src)
+            .slice(0, 1),
+        },
+      }));
+      localStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(compact));
+    } catch {
+      // Ignore storage quota errors
+    }
   }
 }
 
@@ -178,7 +191,7 @@ export function buildFreshUserProfile(input: {
 
   return {
     ...DEFAULT_CURRENT_USER,
-    id: `user-${Date.now()}`,
+    id: `user-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     fullName: cleanName,
     email: input.email.trim().toLowerCase(),
     phone: normalizePhoneNumber(input.phone),
@@ -205,7 +218,17 @@ export function buildFreshUserProfile(input: {
       Number(input.monthlyBudgetMax) || 20000
     ).toLocaleString('en-IN')}/mo.`,
     photos: input.photos.length > 0 ? input.photos : [initialsAvatar],
+    interests: [],
     lifestyleTags: [input.occupation, input.currentCity, `Move: ${input.moveInDate}`],
+    quizAnswers: {},
+    emailVerified: true,
+    phoneVerified: Boolean(normalizePhoneNumber(input.phone)),
+    govIdVerified: false,
+    role: 'user',
+    accountStatus: 'active',
+    isDemoSample: false,
+    online: true,
+    lastSeen: 'Online now',
   };
 }
 
@@ -275,8 +298,19 @@ export async function registerUserAccount(params: {
   };
 
   saveRegisteredAccounts([record, ...accounts]);
-  // Persist to Supabase Cloud Database
-  await upsertAccountToSupabase(record);
+  // Persist to Supabase Cloud Database so all other users can discover this profile
+  const uploadRes = await upsertAccountToSupabase(record);
+  if (!uploadRes.ok && newProfile.photos.some((p) => p.startsWith('data:'))) {
+    // Retry with lightweight photo array if full base64 payload failed
+    const compactRecord: StoredAccountRecord = {
+      ...record,
+      profile: {
+        ...newProfile,
+        photos: newProfile.photos.slice(0, 1),
+      },
+    };
+    await upsertAccountToSupabase(compactRecord);
+  }
 
   return { ok: true, profile: newProfile };
 }
@@ -352,10 +386,16 @@ export async function syncAccountsFromSupabase(): Promise<StoredAccountRecord[]>
   const localAccounts = getRegisteredAccounts();
   const byEmail = new Map<string, StoredAccountRecord>();
   for (const acc of localAccounts) {
-    byEmail.set(acc.email.toLowerCase(), acc);
+    byEmail.set(acc.email.toLowerCase(), {
+      ...acc,
+      profile: { ...acc.profile, isDemoSample: false },
+    });
   }
   for (const rem of remoteAccounts) {
-    byEmail.set(rem.email.toLowerCase(), rem);
+    byEmail.set(rem.email.toLowerCase(), {
+      ...rem,
+      profile: { ...rem.profile, isDemoSample: false },
+    });
   }
   const merged = Array.from(byEmail.values());
   saveRegisteredAccounts(merged);
@@ -368,12 +408,17 @@ export async function syncAccountsFromSupabase(): Promise<StoredAccountRecord[]>
 export function syncUpdatedProfileToAccountStore(updatedProfile: UserProfile): void {
   const normalizedEmail = updatedProfile.email?.trim().toLowerCase();
   if (!normalizedEmail) return;
+  const cleanProfile: UserProfile = {
+    ...updatedProfile,
+    email: normalizedEmail,
+    isDemoSample: false,
+  };
   const accounts = getRegisteredAccounts();
   const idx = accounts.findIndex((acc) => acc.email.toLowerCase() === normalizedEmail);
   if (idx === -1) return;
   const updatedRecord: StoredAccountRecord = {
     ...accounts[idx],
-    profile: updatedProfile,
+    profile: cleanProfile,
   };
   accounts[idx] = updatedRecord;
   saveRegisteredAccounts(accounts);

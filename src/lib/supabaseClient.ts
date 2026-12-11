@@ -162,6 +162,26 @@ export async function checkDuplicateInSupabase(
   }
 }
 
+const FAKE_DEMO_IDS = new Set([
+  'user-me',
+  'user-current',
+  'user-rohan',
+  'user-ananya',
+  'user-kabir',
+  'user-meera',
+  'user-dev',
+  'user-sanya',
+]);
+
+function isFakeDemoRow(id: string, email: string): boolean {
+  const cleanEmail = email.trim().toLowerCase();
+  return (
+    FAKE_DEMO_IDS.has(id) ||
+    cleanEmail === 'aarav.sharma@roomie.in' ||
+    cleanEmail.endsWith('@demo.roomie.in')
+  );
+}
+
 /**
  * Saves or updates a user account and profile row in Supabase `roomie_profiles`.
  */
@@ -174,23 +194,28 @@ export async function upsertAccountToSupabase(record: {
 }): Promise<{ ok: boolean; error?: string }> {
   try {
     const cleanEmail = record.email.trim().toLowerCase();
+    const cleanProfile: UserProfile = {
+      ...record.profile,
+      email: cleanEmail,
+      isDemoSample: false,
+    };
     const { error } = await withTimeout(
       supabase.from('roomie_profiles').upsert(
         {
-          id: record.profile.id,
+          id: cleanProfile.id,
           email: cleanEmail,
           phone: record.phone ? record.phone.replace(/\D/g, '').slice(-10) || cleanEmail : cleanEmail,
           password_hash: record.passwordHash,
           salt: record.salt,
-          full_name: record.profile.fullName,
-          current_city: record.profile.currentCity,
-          profile_data: record.profile,
+          full_name: cleanProfile.fullName,
+          current_city: cleanProfile.currentCity,
+          profile_data: cleanProfile,
           updated_at: new Date().toISOString(),
         },
         { onConflict: 'email' }
       ) as unknown as Promise<any>,
-      4500,
-      { error: null }
+      10000,
+      { error: { message: 'Supabase request timed out' } }
     );
 
     if (error) {
@@ -221,22 +246,34 @@ export async function fetchAccountsFromSupabase(): Promise<
         .from('roomie_profiles')
         .select('*')
         .order('created_at', { ascending: false }) as unknown as Promise<any>,
-      4500,
+      8000,
       { data: null, error: { message: 'timeout' } }
     );
 
     if (error || !data) return [];
 
     return data
-      .filter((row: any) => row && row.profile_data)
-      .map((row: any) => ({
-        email: String(row.email).toLowerCase(),
-        phone: String(row.phone || ''),
-        passwordHash: String(row.password_hash || ''),
-        salt: String(row.salt || ''),
-        createdAt: String(row.created_at || new Date().toISOString()),
-        profile: row.profile_data as UserProfile,
-      }));
+      .filter((row: any) => {
+        if (!row || !row.profile_data || !row.email) return false;
+        return !isFakeDemoRow(String(row.id || row.profile_data?.id || ''), String(row.email));
+      })
+      .map((row: any) => {
+        const rawProfile = row.profile_data as UserProfile;
+        return {
+          email: String(row.email).toLowerCase(),
+          phone: String(row.phone || ''),
+          passwordHash: String(row.password_hash || ''),
+          salt: String(row.salt || ''),
+          createdAt: String(row.created_at || new Date().toISOString()),
+          profile: {
+            ...rawProfile,
+            id: String(rawProfile.id || row.id),
+            email: String(row.email).toLowerCase(),
+            isDemoSample: false,
+            accountStatus: rawProfile.accountStatus || 'active',
+          },
+        };
+      });
   } catch {
     return [];
   }

@@ -45,6 +45,7 @@ import { calculateCompatibility } from './lib/compatibilityEngine';
 import {
   findAccountByEmailOrPhone,
   getRegisteredAccounts,
+  StoredAccountRecord,
   syncAccountsFromSupabase,
   syncUpdatedProfileToAccountStore,
 } from './lib/authStore';
@@ -99,13 +100,19 @@ interface SavedSessionMeta {
   email: string;
   id: string;
   activeTab?: DashboardTab;
+  profileBackup?: UserProfile;
 }
 
-const isDemoPlaceholderUser = (user?: UserProfile | null): boolean =>
-  !user ||
-  user.isDemoSample === true ||
-  DEMO_PROFILE_IDS.has(user.id) ||
-  user.email?.toLowerCase() === 'aarav.sharma@roomie.in';
+const isDemoPlaceholderUser = (user?: UserProfile | null): boolean => {
+  if (!user) return true;
+  const email = (user.email || '').trim().toLowerCase();
+  return (
+    DEMO_PROFILE_IDS.has(user.id) ||
+    !email ||
+    email === 'aarav.sharma@roomie.in' ||
+    email.endsWith('@demo.roomie.in')
+  );
+};
 
 const readSavedSessionMeta = (): SavedSessionMeta | null => {
   try {
@@ -120,14 +127,42 @@ const readSavedSessionMeta = (): SavedSessionMeta | null => {
 };
 
 const writeSavedSessionMeta = (user: UserProfile, activeTab?: DashboardTab) => {
+  if (isDemoPlaceholderUser(user)) return;
+  const cleanProfile: UserProfile = {
+    ...user,
+    isDemoSample: false,
+  };
+  const compactBackup: UserProfile = {
+    ...cleanProfile,
+    photos: cleanProfile.photos.slice(0, 1),
+  };
   try {
-    if (isDemoPlaceholderUser(user)) return;
     localStorage.setItem(
       SESSION_KEY,
-      JSON.stringify({ email: user.email, id: user.id, activeTab })
+      JSON.stringify({
+        email: cleanProfile.email,
+        id: cleanProfile.id,
+        activeTab,
+        profileBackup: compactBackup,
+      })
     );
   } catch {
-    // Ignore storage errors
+    try {
+      localStorage.setItem(
+        SESSION_KEY,
+        JSON.stringify({
+          email: cleanProfile.email,
+          id: cleanProfile.id,
+          activeTab,
+          profileBackup: {
+            ...compactBackup,
+            photos: compactBackup.photos.filter((p) => !p.startsWith('data:')),
+          },
+        })
+      );
+    } catch {
+      // Ignore storage errors
+    }
   }
 };
 
@@ -146,7 +181,10 @@ const readInitialAuthBundle = () => {
     if (raw) {
       const parsed = JSON.parse(raw);
       const savedUser: UserProfile | undefined = parsed.currentUser;
-      const validSavedUser = savedUser && !isDemoPlaceholderUser(savedUser) ? savedUser : null;
+      const validSavedUser =
+        savedUser && !isDemoPlaceholderUser(savedUser)
+          ? { ...savedUser, isDemoSample: false }
+          : null;
 
       if (validSavedUser && (parsed.isAuthenticated === true || sessionMeta?.email)) {
         return {
@@ -158,10 +196,16 @@ const readInitialAuthBundle = () => {
       }
       if (sessionMeta?.email) {
         const storedAcc = findAccountByEmailOrPhone(sessionMeta.email);
-        if (storedAcc && !isDemoPlaceholderUser(storedAcc.profile)) {
+        const restored =
+          storedAcc && !isDemoPlaceholderUser(storedAcc.profile)
+            ? { ...storedAcc.profile, isDemoSample: false }
+            : sessionMeta.profileBackup && !isDemoPlaceholderUser(sessionMeta.profileBackup)
+              ? { ...sessionMeta.profileBackup, isDemoSample: false }
+              : null;
+        if (restored) {
           return {
             isAuthenticated: true,
-            currentUser: storedAcc.profile,
+            currentUser: restored,
             activeTab: sessionMeta.activeTab || ('overview' as DashboardTab),
             parsed,
           };
@@ -180,10 +224,16 @@ const readInitialAuthBundle = () => {
 
   if (sessionMeta?.email) {
     const storedAcc = findAccountByEmailOrPhone(sessionMeta.email);
-    if (storedAcc && !isDemoPlaceholderUser(storedAcc.profile)) {
+    const restored =
+      storedAcc && !isDemoPlaceholderUser(storedAcc.profile)
+        ? { ...storedAcc.profile, isDemoSample: false }
+        : sessionMeta.profileBackup && !isDemoPlaceholderUser(sessionMeta.profileBackup)
+          ? { ...sessionMeta.profileBackup, isDemoSample: false }
+          : null;
+    if (restored) {
       return {
         isAuthenticated: true,
-        currentUser: storedAcc.profile,
+        currentUser: restored,
         activeTab: sessionMeta.activeTab || ('overview' as DashboardTab),
         parsed: null,
       };
@@ -281,17 +331,16 @@ export function App() {
   const [reportDetails, setReportDetails] = useState('');
 
   // Load ONLY real registered user accounts into candidates list (deduplicated by email)
-  const refreshCandidatesWithRealAccounts = () => {
+  const refreshCandidatesWithRealAccounts = (accountsOverride?: StoredAccountRecord[]) => {
+    const sourceAccounts = accountsOverride || getRegisteredAccounts();
     const seenEmails = new Set<string>();
-    const realProfiles = getRegisteredAccounts()
+    const realProfiles = sourceAccounts
       .map((acc) => ({
         ...acc.profile,
         isDemoSample: false,
       }))
       .filter((p) => {
-        if (DEMO_PROFILE_IDS.has(p.id) || p.email.toLowerCase() === 'aarav.sharma@roomie.in') {
-          return false;
-        }
+        if (isDemoPlaceholderUser(p)) return false;
         const key = p.email.toLowerCase();
         if (seenEmails.has(key)) return false;
         seenEmails.add(key);
@@ -300,19 +349,28 @@ export function App() {
     setCandidates(realProfiles);
   };
 
+  const pullLatestRealProfiles = async () => {
+    const merged = await syncAccountsFromSupabase();
+    refreshCandidatesWithRealAccounts(merged);
+  };
+
   // Load saved state from localStorage & sync with Supabase
   useEffect(() => {
     try {
       const sessionMeta = readSavedSessionMeta();
       clearOldSupabaseAccountsOnce().then(() => {
         checkSupabaseConnection().then((status) => setSupabaseStatus(status));
-        syncAccountsFromSupabase().then(() => {
-          refreshCandidatesWithRealAccounts();
+        syncAccountsFromSupabase().then((merged) => {
+          refreshCandidatesWithRealAccounts(merged);
           if (sessionMeta?.email) {
-            const matchedAcc = findAccountByEmailOrPhone(sessionMeta.email);
+            const matchedAcc =
+              merged.find((a) => a.email.toLowerCase() === sessionMeta.email.toLowerCase()) ||
+              findAccountByEmailOrPhone(sessionMeta.email);
             if (matchedAcc && !isDemoPlaceholderUser(matchedAcc.profile)) {
               setCurrentUser((prev) =>
-                isDemoPlaceholderUser(prev) ? matchedAcc.profile : prev
+                isDemoPlaceholderUser(prev)
+                  ? { ...matchedAcc.profile, isDemoSample: false }
+                  : prev
               );
               setIsAuthenticated(true);
             }
@@ -332,6 +390,36 @@ export function App() {
       // Ignore storage parse error
     }
   }, []);
+
+  // Keep real user profiles synced when switching views or returning to the tab
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    if (
+      activeTab === 'discover' ||
+      activeTab === 'overview' ||
+      activeTab === 'matches' ||
+      activeTab === 'messages' ||
+      activeTab === 'roomie-ai' ||
+      activeTab === 'admin'
+    ) {
+      void pullLatestRealProfiles();
+    }
+  }, [isAuthenticated, activeTab]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const onFocus = () => {
+      void pullLatestRealProfiles();
+    };
+    window.addEventListener('focus', onFocus);
+    const intervalId = window.setInterval(() => {
+      void pullLatestRealProfiles();
+    }, 20000);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      window.clearInterval(intervalId);
+    };
+  }, [isAuthenticated]);
 
   // Save state to localStorage on updates and sync to account store
   useEffect(() => {
@@ -1036,6 +1124,7 @@ export function App() {
               superLikedIds={superLikedIds}
               passedIds={passedIds}
               savedProfileIds={savedProfileIds}
+              onRefreshProfiles={pullLatestRealProfiles}
               onSwipe={handleSwipe}
               onResetPassed={() => setPassedIds([])}
               onToggleSaveProfile={(id) =>
@@ -1465,8 +1554,10 @@ export function App() {
               onUpdateUser={(updated) => setCurrentUser((prev) => ({ ...prev, ...updated }))}
               onOpenQuiz={() => setActiveTab('quiz')}
               onDeleteAccount={() => {
+                clearSavedSessionMeta();
                 localStorage.removeItem(STORAGE_KEY);
                 setCurrentUser(DEFAULT_CURRENT_USER);
+                setActiveTab('overview');
                 setIsAuthenticated(false);
               }}
             />
@@ -1475,7 +1566,7 @@ export function App() {
           {/* TAB 12: ADMIN MODERATION PANEL */}
           {activeTab === 'admin' && (
             <AdminPanelView
-              users={[currentUser, ...candidates]}
+              users={[currentUser, ...recommendedProfiles]}
               properties={properties}
               reports={reports}
               onToggleSuspendUser={(userId) =>

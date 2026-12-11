@@ -37,6 +37,7 @@ interface DiscoverRoommatesViewProps {
   onOpenChatWith: (targetId: string) => void;
   onOpenReportModal: (targetId: string, targetName: string, type: 'profile' | 'property') => void;
   onAskRoomieAI: (targetId: string) => void;
+  onRefreshProfiles?: () => Promise<void> | void;
 }
 
 export const DiscoverRoommatesView: React.FC<DiscoverRoommatesViewProps> = ({
@@ -53,9 +54,11 @@ export const DiscoverRoommatesView: React.FC<DiscoverRoommatesViewProps> = ({
   onOpenChatWith,
   onOpenReportModal,
   onAskRoomieAI,
+  onRefreshProfiles,
 }) => {
   const [cityFilter, setCityFilter] = useState<string>('All');
-  const [maxBudgetFilter, setMaxBudgetFilter] = useState<number>(35000);
+  const [maxBudgetFilter, setMaxBudgetFilter] = useState<number>(60000);
+  const [refreshing, setRefreshing] = useState<boolean>(false);
   const [roomStatusFilter, setRoomStatusFilter] = useState<'all' | 'has_room' | 'team_up'>('all');
   const [excludeDealbreakers, setExcludeDealbreakers] = useState<boolean>(true);
   const [displayMode, setDisplayMode] = useState<'deck' | 'grid'>('deck');
@@ -153,6 +156,25 @@ export const DiscoverRoommatesView: React.FC<DiscoverRoommatesViewProps> = ({
               <span>Dealbreakers & Budget</span>
             </button>
 
+            {onRefreshProfiles && (
+              <button
+                type="button"
+                disabled={refreshing}
+                onClick={async () => {
+                  setRefreshing(true);
+                  try {
+                    await onRefreshProfiles();
+                  } finally {
+                    setRefreshing(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-2xl border border-cream-300 bg-white px-3.5 py-2 text-xs font-bold text-charcoal-800 hover:bg-cream-100 disabled:opacity-60 transition"
+              >
+                <RotateCcw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                <span>{refreshing ? 'Syncing...' : 'Refresh'}</span>
+              </button>
+            )}
+
             {/* Deck vs Grid View Switch */}
             <div className="rounded-2xl bg-cream-100 p-1 flex text-xs font-bold">
               <button
@@ -190,7 +212,7 @@ export const DiscoverRoommatesView: React.FC<DiscoverRoommatesViewProps> = ({
               <input
                 type="range"
                 min={8000}
-                max={35000}
+                max={60000}
                 step={1000}
                 value={maxBudgetFilter}
                 onChange={(e) => setMaxBudgetFilter(Number(e.target.value))}
