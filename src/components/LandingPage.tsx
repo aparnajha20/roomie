@@ -21,10 +21,11 @@ import {
   Lock,
   EyeOff,
 } from 'lucide-react';
-import { DEMO_PROFILES, DEMO_PROPERTIES, SUPPORTED_CITIES } from '../data/demoData';
+import { DEMO_PROPERTIES, SUPPORTED_CITIES } from '../data/demoData';
+import { UserProfile } from '../types/roomie';
 
 interface LandingPageProps {
-  profiles?: typeof DEMO_PROFILES;
+  profiles?: UserProfile[];
   properties?: typeof DEMO_PROPERTIES;
   onOpenAuth: (mode: 'login' | 'signup') => void;
   onStartQuizDirect: () => void;
@@ -33,7 +34,7 @@ interface LandingPageProps {
 }
 
 export const LandingPage: React.FC<LandingPageProps> = ({
-  profiles = DEMO_PROFILES,
+  profiles = [],
   properties = DEMO_PROPERTIES,
   onOpenAuth,
   onStartQuizDirect,
@@ -45,7 +46,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [footerModal, setFooterModal] = useState<'about' | 'privacy' | 'terms' | 'contact' | null>(null);
 
-  const heroCandidate = profiles[heroIndex % profiles.length];
+  const heroCandidate = profiles.length > 0 ? profiles[heroIndex % profiles.length] : null;
   const heroScores = [94, 91, 88, 86, 92];
   const currentHeroScore = heroScores[heroIndex % heroScores.length];
 
@@ -199,108 +200,151 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
             {/* Right Column: Interactive Roommate Matching Profile Preview Card */}
             <div className="lg:col-span-5">
-              <div className="relative mx-auto max-w-md rounded-[2rem] border border-cream-200 bg-white p-5 shadow-card">
-                <div className="mb-3 flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-Cream-100 px-3 py-1 text-xs font-semibold text-charcoal-700">
-                    <span className="h-2 w-2 rounded-full bg-emerald-500"></span>
-                    Live Verified Member Profile
-                  </span>
+              {heroCandidate ? (
+                <div className="relative mx-auto max-w-md rounded-[2rem] border border-cream-200 bg-white p-5 shadow-card">
+                  <div className="mb-3 flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-cream-100 px-3 py-1 text-xs font-semibold text-charcoal-700">
+                      <span className="h-2 w-2 rounded-full bg-emerald-500"></span>
+                      Live Verified Member Profile
+                    </span>
+                    <button
+                      onClick={onStartQuizDirect}
+                      className="text-xs font-bold text-lavender-600 hover:underline"
+                    >
+                      Create Your Profile →
+                    </button>
+                  </div>
+
+                  <div className="relative overflow-hidden rounded-2xl bg-charcoal-900">
+                    <img
+                      src={heroCandidate.photos[0]}
+                      alt={heroCandidate.fullName}
+                      width="420"
+                      height="460"
+                      className="h-80 w-full object-cover opacity-95 transition-all duration-300"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-charcoal-900/90 via-charcoal-900/20 to-transparent" />
+
+                    {/* Compatibility Pill */}
+                    <div className="absolute top-3 right-3 rounded-2xl bg-white/95 px-3.5 py-2 backdrop-blur-md shadow-md">
+                      <div className="flex items-center gap-1.5">
+                        <Sparkles className="h-4 w-4 text-lavender-600" />
+                        <span className="text-sm font-extrabold text-charcoal-900">{currentHeroScore}% Match</span>
+                      </div>
+                    </div>
+
+                    {/* Verified Badge */}
+                    <div className="absolute top-3 left-3 rounded-full bg-emerald-500/90 px-3 py-1 text-[11px] font-bold text-white backdrop-blur-sm flex items-center gap-1">
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      Verified Profile
+                    </div>
+
+                    {/* Bottom Info Overlay */}
+                    <div className="absolute bottom-4 left-4 right-4 text-white">
+                      <div className="flex items-baseline justify-between">
+                        <h3 className="text-2xl font-bold">
+                          {heroCandidate.fullName}, {heroCandidate.age}
+                        </h3>
+                        <span className="text-xs font-semibold bg-white/20 px-2.5 py-1 rounded-full backdrop-blur-sm">
+                          ₹{(heroCandidate.monthlyBudgetMin / 1000).toFixed(0)}k–₹
+                          {(heroCandidate.monthlyBudgetMax / 1000).toFixed(0)}k/mo
+                        </span>
+                      </div>
+                      <p className="text-xs text-cream-100 mt-0.5 flex items-center gap-1.5">
+                        <MapPin className="h-3.5 w-3.5 text-coral-400" />
+                        {heroCandidate.preferredLocality}, {heroCandidate.currentCity} • {heroCandidate.occupation}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Lifestyle Tags & Mini Compatibility Breakdown */}
+                  <div className="mt-4 space-y-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      {heroCandidate.lifestyleTags.slice(0, 4).map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded-full bg-lavender-50 px-3 py-1 text-xs font-semibold text-lavender-700 border border-lavender-100"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+
+                    <div className="rounded-2xl bg-cream-100/80 p-3 text-xs text-charcoal-700 space-y-1.5">
+                      <p className="font-bold text-charcoal-900 flex items-center gap-1.5">
+                        <Sparkles className="h-3.5 w-3.5 text-lavender-600" />
+                        Why you’re {currentHeroScore}% compatible:
+                      </p>
+                      <p>
+                        Both prefer a <strong>{String(heroCandidate.quizAnswers.q12 || 'clean').toLowerCase()}</strong> home, sleep
+                        around <strong>{heroCandidate.quizAnswers.q33 || '11 PM'}</strong>, and share a{' '}
+                        <strong>{heroCandidate.quizAnswers.q17 || 'flexible'}</strong> kitchen setup.
+                      </p>
+                    </div>
+
+                    {/* Interactive Swipe Controls */}
+                    <div className="flex items-center justify-between gap-3 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setHeroIndex((i) => i + 1)}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl border border-cream-300 bg-white py-3 text-xs font-bold text-charcoal-700 hover:bg-cream-100 transition"
+                      >
+                        <X className="h-4 w-4 text-charcoal-600" />
+                        Pass Preview
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onEnterDiscover}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-coral-500 py-3 text-xs font-bold text-white shadow-sm hover:bg-coral-600 transition"
+                      >
+                        <Heart className="h-4 w-4 fill-current" />
+                        Match Now
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="relative mx-auto max-w-md rounded-[2rem] border border-cream-200 bg-white p-6 shadow-card space-y-5">
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      100% Real Member Profiles Only
+                    </span>
+                  </div>
+
+                  <div className="rounded-2xl bg-gradient-to-br from-lavender-50 via-cream-50 to-coral-50 border border-cream-200 p-6 space-y-3">
+                    <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-lavender-600 text-white shadow-md">
+                      <Sparkles className="h-6 w-6" />
+                    </div>
+                    <h3 className="text-xl font-extrabold text-charcoal-900">
+                      Build Your Verified Roomie Profile
+                    </h3>
+                    <p className="text-xs text-charcoal-600 leading-relaxed">
+                      Share your monthly rent budget, daily schedule, food & cleanliness habits, and upload your own photos so compatible flatmates can match with you directly.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5 text-xs">
+                    <div className="rounded-xl bg-cream-100/70 p-3">
+                      <p className="font-bold text-charcoal-900">Zero Brokers</p>
+                      <p className="text-[11px] text-charcoal-600">Only verified real accounts</p>
+                    </div>
+                    <div className="rounded-xl bg-cream-100/70 p-3">
+                      <p className="font-bold text-charcoal-900">Lifestyle Match</p>
+                      <p className="text-[11px] text-charcoal-600">Sleep, hygiene & budget fit</p>
+                    </div>
+                  </div>
+
                   <button
+                    type="button"
                     onClick={onStartQuizDirect}
-                    className="text-xs font-bold text-lavender-600 hover:underline"
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-lavender-600 py-3.5 text-sm font-bold text-white shadow-md hover:bg-lavender-700 transition"
                   >
-                    Create Your Profile →
+                    <span>Create Your Free Profile</span>
+                    <ArrowRight className="h-4 w-4" />
                   </button>
                 </div>
-
-                <div className="relative overflow-hidden rounded-2xl bg-charcoal-900">
-                  <img
-                    src={heroCandidate.photos[0]}
-                    alt={heroCandidate.fullName}
-                    width="420"
-                    height="460"
-                    className="h-80 w-full object-cover opacity-95 transition-all duration-300"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-charcoal-900/90 via-charcoal-900/20 to-transparent" />
-
-                  {/* Compatibility Pill */}
-                  <div className="absolute top-3 right-3 rounded-2xl bg-white/95 px-3.5 py-2 backdrop-blur-md shadow-md">
-                    <div className="flex items-center gap-1.5">
-                      <Sparkles className="h-4 w-4 text-lavender-600" />
-                      <span className="text-sm font-extrabold text-charcoal-900">{currentHeroScore}% Match</span>
-                    </div>
-                  </div>
-
-                  {/* Verified Badge */}
-                  <div className="absolute top-3 left-3 rounded-full bg-emerald-500/90 px-3 py-1 text-[11px] font-bold text-white backdrop-blur-sm flex items-center gap-1">
-                    <ShieldCheck className="h-3.5 w-3.5" />
-                    Verified Profile
-                  </div>
-
-                  {/* Bottom Info Overlay */}
-                  <div className="absolute bottom-4 left-4 right-4 text-white">
-                    <div className="flex items-baseline justify-between">
-                      <h3 className="text-2xl font-bold">
-                        {heroCandidate.fullName}, {heroCandidate.age}
-                      </h3>
-                      <span className="text-xs font-semibold bg-white/20 px-2.5 py-1 rounded-full backdrop-blur-sm">
-                        ₹{(heroCandidate.monthlyBudgetMin / 1000).toFixed(0)}k–₹
-                        {(heroCandidate.monthlyBudgetMax / 1000).toFixed(0)}k/mo
-                      </span>
-                    </div>
-                    <p className="text-xs text-cream-100 mt-0.5 flex items-center gap-1.5">
-                      <MapPin className="h-3.5 w-3.5 text-coral-400" />
-                      {heroCandidate.preferredLocality}, {heroCandidate.currentCity} • {heroCandidate.occupation}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Lifestyle Tags & Mini Compatibility Breakdown */}
-                <div className="mt-4 space-y-3">
-                  <div className="flex flex-wrap gap-1.5">
-                    {heroCandidate.lifestyleTags.slice(0, 4).map((tag) => (
-                      <span
-                        key={tag}
-                        className="rounded-full bg-lavender-50 px-3 py-1 text-xs font-semibold text-lavender-700 border border-lavender-100"
-                      >
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-
-                  <div className="rounded-2xl bg-cream-100/80 p-3 text-xs text-charcoal-700 space-y-1.5">
-                    <p className="font-bold text-charcoal-900 flex items-center gap-1.5">
-                      <Sparkles className="h-3.5 w-3.5 text-lavender-600" />
-                      Why you’re {currentHeroScore}% compatible:
-                    </p>
-                    <p>
-                      Both prefer a <strong>{String(heroCandidate.quizAnswers.q12).toLowerCase()}</strong> home, sleep
-                      around <strong>{heroCandidate.quizAnswers.q33}</strong>, and share a{' '}
-                      <strong>{heroCandidate.quizAnswers.q17}</strong> kitchen setup.
-                    </p>
-                  </div>
-
-                  {/* Interactive Swipe Controls */}
-                  <div className="flex items-center justify-between gap-3 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setHeroIndex((i) => i + 1)}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl border border-cream-300 bg-white py-3 text-xs font-bold text-charcoal-700 hover:bg-cream-100 transition"
-                    >
-                      <X className="h-4 w-4 text-charcoal-600" />
-                      Pass Preview
-                    </button>
-                    <button
-                      type="button"
-                      onClick={onEnterDiscover}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-coral-500 py-3 text-xs font-bold text-white shadow-sm hover:bg-coral-600 transition"
-                    >
-                      <Heart className="h-4 w-4 fill-current" />
-                      Match Now
-                    </button>
-                  </div>
-                </div>
-              </div>
+              )}
             </div>
           </div>
         </div>
@@ -496,68 +540,87 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-            {filteredPreviewProfiles.map((profile, idx) => (
-              <div
-                key={profile.id}
-                className="group rounded-3xl border border-cream-200 bg-cream-50/50 overflow-hidden shadow-soft hover:shadow-card transition flex flex-col"
-              >
-                <div className="relative h-64 overflow-hidden">
-                  {/* Standard below-the-fold image: loading="lazy" ALONE per `optimize-image-priority` */}
-                  <img
-                    src={profile.photos[0]}
-                    alt={profile.fullName}
-                    loading="lazy"
-                    width="400"
-                    height="260"
-                    className="h-full w-full object-cover group-hover:scale-105 transition duration-500"
-                  />
-                  <div className="absolute top-3 left-3 rounded-full bg-emerald-600/95 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-sm flex items-center gap-1">
-                    <ShieldCheck className="h-3.5 w-3.5" />
-                    Verified Roommate
-                  </div>
-                  <div className="absolute top-3 right-3 rounded-full bg-lavender-600 px-3 py-1 text-xs font-extrabold text-white shadow">
-                    {94 - idx * 3}% Compatible
-                  </div>
-                </div>
-                <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-lg font-bold text-charcoal-900">
-                        {profile.fullName}, {profile.age}
-                      </h3>
-                      <span className="text-xs font-bold text-lavender-700">
-                        ₹{(profile.monthlyBudgetMin / 1000).toFixed(0)}k–₹{(profile.monthlyBudgetMax / 1000).toFixed(0)}k
-                      </span>
+          {filteredPreviewProfiles.length > 0 ? (
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+              {filteredPreviewProfiles.map((profile, idx) => (
+                <div
+                  key={profile.id}
+                  className="group rounded-3xl border border-cream-200 bg-cream-50/50 overflow-hidden shadow-soft hover:shadow-card transition flex flex-col"
+                >
+                  <div className="relative h-64 overflow-hidden">
+                    {/* Standard below-the-fold image: loading="lazy" ALONE per `optimize-image-priority` */}
+                    <img
+                      src={profile.photos[0]}
+                      alt={profile.fullName}
+                      loading="lazy"
+                      width="400"
+                      height="260"
+                      className="h-full w-full object-cover group-hover:scale-105 transition duration-500"
+                    />
+                    <div className="absolute top-3 left-3 rounded-full bg-emerald-600/95 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-sm flex items-center gap-1">
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      Verified Roommate
                     </div>
-                    <p className="text-xs text-charcoal-600 mt-0.5">
-                      {profile.occupation} @ {profile.organization} • {profile.preferredLocality}, {profile.currentCity}
-                    </p>
-                    <p className="mt-3 text-xs text-charcoal-700 line-clamp-2 leading-relaxed">{profile.bio}</p>
+                    <div className="absolute top-3 right-3 rounded-full bg-lavender-600 px-3 py-1 text-xs font-extrabold text-white shadow">
+                      {94 - idx * 3}% Compatible
+                    </div>
                   </div>
-
-                  <div className="space-y-3">
-                    <div className="flex flex-wrap gap-1.5">
-                      {profile.lifestyleTags.slice(0, 3).map((t) => (
-                        <span
-                          key={t}
-                          className="rounded-full bg-white border border-cream-200 px-2.5 py-0.5 text-[11px] font-semibold text-charcoal-700"
-                        >
-                          {t}
+                  <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-lg font-bold text-charcoal-900">
+                          {profile.fullName}, {profile.age}
+                        </h3>
+                        <span className="text-xs font-bold text-lavender-700">
+                          ₹{(profile.monthlyBudgetMin / 1000).toFixed(0)}k–₹{(profile.monthlyBudgetMax / 1000).toFixed(0)}k
                         </span>
-                      ))}
+                      </div>
+                      <p className="text-xs text-charcoal-600 mt-0.5">
+                        {profile.occupation} @ {profile.organization} • {profile.preferredLocality}, {profile.currentCity}
+                      </p>
+                      <p className="mt-3 text-xs text-charcoal-700 line-clamp-2 leading-relaxed">{profile.bio}</p>
                     </div>
-                    <button
-                      onClick={onEnterDiscover}
-                      className="w-full rounded-2xl bg-white border border-charcoal-900/15 py-2.5 text-xs font-bold text-charcoal-900 hover:bg-charcoal-900 hover:text-white transition"
-                    >
-                      Inspect Full Compatibility Report →
-                    </button>
+
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap gap-1.5">
+                        {profile.lifestyleTags.slice(0, 3).map((t) => (
+                          <span
+                            key={t}
+                            className="rounded-full bg-white border border-cream-200 px-2.5 py-0.5 text-[11px] font-semibold text-charcoal-700"
+                          >
+                            {t}
+                          </span>
+                        ))}
+                      </div>
+                      <button
+                        onClick={onEnterDiscover}
+                        className="w-full rounded-2xl bg-white border border-charcoal-900/15 py-2.5 text-xs font-bold text-charcoal-900 hover:bg-charcoal-900 hover:text-white transition"
+                      >
+                        Inspect Full Compatibility Report →
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-3xl border border-dashed border-cream-300 bg-cream-50/70 p-10 text-center space-y-3">
+              <Users className="h-10 w-10 text-lavender-600 mx-auto" />
+              <h3 className="text-lg font-extrabold text-charcoal-900">
+                Real Roommate Profiles Only
+              </h3>
+              <p className="text-xs text-charcoal-600 max-w-lg mx-auto">
+                We’ve removed all fake/demo profiles. Sign up or log in to create your profile and connect with real roommates in your city.
+              </p>
+              <button
+                type="button"
+                onClick={() => onOpenAuth('signup')}
+                className="inline-flex items-center gap-2 rounded-full bg-lavender-600 px-6 py-2.5 text-xs font-bold text-white hover:bg-lavender-700 transition"
+              >
+                Create Your Profile →
+              </button>
+            </div>
+          )}
         </div>
       </section>
 

@@ -490,6 +490,21 @@ export const DiscoverRoommatesView: React.FC<DiscoverRoommatesViewProps> = ({
               </div>
             </div>
           </div>
+        ) : enrichedCandidates.length === 0 &&
+          candidates.filter(
+            (c) =>
+              c.id !== currentUser.id &&
+              c.email.toLowerCase() !== currentUser.email.toLowerCase()
+          ).length === 0 ? (
+          <div className="rounded-3xl border border-dashed border-cream-300 bg-white p-12 text-center space-y-3">
+            <Sparkles className="h-10 w-10 text-lavender-600 mx-auto" />
+            <h2 className="text-xl font-extrabold text-charcoal-900">
+              No other registered roommate profiles yet
+            </h2>
+            <p className="text-xs text-charcoal-600 max-w-md mx-auto">
+              All fake/demo profiles have been removed. Real verified roommates will show up here as more people sign up on Roomie.
+            </p>
+          </div>
         ) : (
           <div className="rounded-3xl border border-cream-200 bg-white p-12 text-center space-y-4">
             <Sparkles className="h-10 w-10 text-lavender-600 mx-auto" />
@@ -518,6 +533,16 @@ export const DiscoverRoommatesView: React.FC<DiscoverRoommatesViewProps> = ({
             </div>
           </div>
         )
+      ) : enrichedCandidates.length === 0 ? (
+        <div className="rounded-3xl border border-dashed border-cream-300 bg-white p-12 text-center space-y-3">
+          <Sparkles className="h-10 w-10 text-lavender-600 mx-auto" />
+          <h2 className="text-xl font-extrabold text-charcoal-900">
+            No roommate profiles match right now
+          </h2>
+          <p className="text-xs text-charcoal-600 max-w-md mx-auto">
+            Only real registered profiles appear here. Try widening your filters or check back as new members join.
+          </p>
+        </div>
       ) : (
         /* GRID MODE */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

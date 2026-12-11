@@ -35,15 +35,10 @@ import {
 } from './types/roomie';
 import {
   DEFAULT_CURRENT_USER,
-  DEMO_PROFILES,
   DEMO_PROPERTIES,
   INITIAL_CLEANING_TASKS,
-  INITIAL_CONVERSATIONS,
-  INITIAL_NOTIFICATIONS,
   INITIAL_REMINDERS,
-  INITIAL_REPORTS,
   INITIAL_SHARED_EXPENSES,
-  INITIAL_SPLIT_ACCOUNTS,
 } from './data/demoData';
 import { QUIZ_QUESTIONS } from './data/quizQuestions';
 import { calculateCompatibility } from './lib/compatibilityEngine';
@@ -89,6 +84,17 @@ export type DashboardTab =
 const STORAGE_KEY = 'roomie_platform_clean_v3';
 const SESSION_KEY = 'roomie_active_session_v1';
 
+const DEMO_PROFILE_IDS = new Set([
+  'user-me',
+  'user-current',
+  'user-rohan',
+  'user-ananya',
+  'user-kabir',
+  'user-meera',
+  'user-dev',
+  'user-sanya',
+]);
+
 interface SavedSessionMeta {
   email: string;
   id: string;
@@ -97,8 +103,8 @@ interface SavedSessionMeta {
 
 const isDemoPlaceholderUser = (user?: UserProfile | null): boolean =>
   !user ||
-  user.id === 'user-me' ||
-  user.id === 'user-current' ||
+  user.isDemoSample === true ||
+  DEMO_PROFILE_IDS.has(user.id) ||
   user.email?.toLowerCase() === 'aarav.sharma@roomie.in';
 
 const readSavedSessionMeta = (): SavedSessionMeta | null => {
@@ -211,39 +217,51 @@ export function App() {
     initialBundleRef.current.currentUser
   );
   const parsedInit = initialBundleRef.current.parsed;
-  const [candidates, setCandidates] = useState<UserProfile[]>(DEMO_PROFILES);
+  const [candidates, setCandidates] = useState<UserProfile[]>([]);
   const [properties, setProperties] = useState<PropertyListing[]>(
     parsedInit?.properties || DEMO_PROPERTIES
   );
   const [likedIds, setLikedIds] = useState<string[]>(
-    parsedInit?.likedIds || ['user-rohan', 'user-ananya']
+    Array.isArray(parsedInit?.likedIds)
+      ? parsedInit.likedIds.filter((id: string) => !DEMO_PROFILE_IDS.has(id))
+      : []
   );
   const [superLikedIds, setSuperLikedIds] = useState<string[]>([]);
   const [passedIds, setPassedIds] = useState<string[]>([]);
   const [savedProfileIds, setSavedProfileIds] = useState<string[]>(
-    parsedInit?.savedProfileIds || ['user-rohan', 'user-dev']
+    Array.isArray(parsedInit?.savedProfileIds)
+      ? parsedInit.savedProfileIds.filter((id: string) => !DEMO_PROFILE_IDS.has(id))
+      : []
   );
   const [savedPropertyIds, setSavedPropertyIds] = useState<string[]>(
     parsedInit?.savedPropertyIds || ['prop-1', 'prop-2']
   );
   const [conversations, setConversations] = useState<Conversation[]>(
-    parsedInit?.conversations || INITIAL_CONVERSATIONS
+    Array.isArray(parsedInit?.conversations)
+      ? parsedInit.conversations.filter(
+          (conv: Conversation) => !DEMO_PROFILE_IDS.has(conv.partnerId)
+        )
+      : []
   );
-  const [activeChatPartnerId, setActiveChatPartnerId] = useState<string | null>('user-rohan');
-  const [aiTargetCandidateId, setAiTargetCandidateId] = useState<string | null>('user-rohan');
+  const [activeChatPartnerId, setActiveChatPartnerId] = useState<string | null>(null);
+  const [aiTargetCandidateId, setAiTargetCandidateId] = useState<string | null>(null);
   const [sharedExpenses, setSharedExpenses] = useState<SharedExpense[]>(INITIAL_SHARED_EXPENSES);
   const [splitAccounts, setSplitAccounts] = useState<SplitAccount[]>(
-    parsedInit?.splitAccounts || INITIAL_SPLIT_ACCOUNTS
+    Array.isArray(parsedInit?.splitAccounts)
+      ? parsedInit.splitAccounts.filter((acc: SplitAccount) => !DEMO_PROFILE_IDS.has(acc.partnerId))
+      : []
   );
   const [activeSplitAccountId, setActiveSplitAccountId] = useState<string>(
-    parsedInit?.activeSplitAccountId || INITIAL_SPLIT_ACCOUNTS[0]?.id || ''
+    !DEMO_PROFILE_IDS.has(parsedInit?.activeSplitAccountId || '')
+      ? parsedInit?.activeSplitAccountId || ''
+      : ''
   );
   const [splitModalOpen, setSplitModalOpen] = useState<boolean>(false);
   const [splitModalInitialPartner, setSplitModalInitialPartner] = useState<UserProfile | null>(null);
   const [cleaningTasks, setCleaningTasks] = useState<CleaningTask[]>(INITIAL_CLEANING_TASKS);
   const [reminders, setReminders] = useState<HouseholdReminder[]>(INITIAL_REMINDERS);
-  const [notifications, setNotifications] = useState<AppNotification[]>(INITIAL_NOTIFICATIONS);
-  const [reports, setReports] = useState<SafetyReport[]>(INITIAL_REPORTS);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [reports, setReports] = useState<SafetyReport[]>([]);
 
   // Overlays
   const [supabaseStatus, setSupabaseStatus] = useState<SupabaseStatus>({
@@ -262,7 +280,7 @@ export function App() {
   const [reportReason, setReportReason] = useState('Suspicious / Broker Account');
   const [reportDetails, setReportDetails] = useState('');
 
-  // Merge real registered user accounts into candidates list (deduplicated by email)
+  // Load ONLY real registered user accounts into candidates list (deduplicated by email)
   const refreshCandidatesWithRealAccounts = () => {
     const seenEmails = new Set<string>();
     const realProfiles = getRegisteredAccounts()
@@ -271,16 +289,15 @@ export function App() {
         isDemoSample: false,
       }))
       .filter((p) => {
+        if (DEMO_PROFILE_IDS.has(p.id) || p.email.toLowerCase() === 'aarav.sharma@roomie.in') {
+          return false;
+        }
         const key = p.email.toLowerCase();
         if (seenEmails.has(key)) return false;
         seenEmails.add(key);
         return true;
       });
-    setCandidates((prev) => {
-      const realEmails = new Set(realProfiles.map((p) => p.email.toLowerCase()));
-      const remaining = prev.filter((c) => !realEmails.has(c.email.toLowerCase()));
-      return [...realProfiles, ...remaining];
-    });
+    setCandidates(realProfiles);
   };
 
   // Load saved state from localStorage & sync with Supabase
@@ -555,6 +572,12 @@ export function App() {
   const unreadNotifCount = notifications.filter((n) => !n.read).length;
   const matchedProfiles = candidates.filter(
     (c) => likedIds.includes(c.id) || superLikedIds.includes(c.id)
+  );
+  const recommendedProfiles = candidates.filter(
+    (c) =>
+      c.id !== currentUser.id &&
+      c.email.toLowerCase() !== currentUser.email.toLowerCase() &&
+      !isDemoPlaceholderUser(c)
   );
   const answeredQuizCount = QUIZ_QUESTIONS.filter((q) => Boolean(currentUser.quizAnswers[q.id])).length;
   const quizCompletionPct = Math.round((answeredQuizCount / QUIZ_QUESTIONS.length) * 100);
@@ -868,7 +891,13 @@ export function App() {
                 >
                   <span className="text-xs font-bold text-charcoal-500">Mutual Matches & Likes</span>
                   <p className="text-2xl font-extrabold text-coral-500 mt-1">{matchedProfiles.length} Active</p>
-                  <span className="text-[11px] text-charcoal-600">Top match: 94% compatibility</span>
+                  <span className="text-[11px] text-charcoal-600">
+                    {matchedProfiles.length > 0
+                      ? `Top match: ${Math.max(
+                          ...matchedProfiles.map((m) => calculateCompatibility(currentUser, m).overallScore)
+                        )}% compatibility`
+                      : 'Like compatible profiles to match'}
+                  </span>
                 </button>
 
                 <button
@@ -913,67 +942,87 @@ export function App() {
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {candidates
-                    .filter(
-                      (c) =>
-                        c.id !== currentUser.id &&
-                        c.email.toLowerCase() !== currentUser.email.toLowerCase()
-                    )
-                    .slice(0, 3)
-                    .map((cand) => {
-                    const rep = calculateCompatibility(currentUser, cand);
-                    return (
-                      <div
-                        key={cand.id}
-                        className="rounded-2xl border border-cream-200 bg-cream-50/50 p-4 flex flex-col justify-between space-y-3"
-                      >
-                        <div className="flex items-center gap-3">
-                          <img
-                            src={cand.photos[0]}
-                            alt={cand.fullName}
-                            loading="lazy"
-                            className="h-14 w-14 rounded-2xl object-cover"
-                          />
-                          <div>
-                            <span className="inline-block rounded-full bg-lavender-100 px-2.5 py-0.5 text-[10px] font-extrabold text-lavender-700">
-                              {rep.overallScore}% Compatible
-                            </span>
-                            <h3 className="text-sm font-extrabold text-charcoal-900 mt-0.5">
-                              {cand.fullName}, {cand.age}
-                            </h3>
-                            <p className="text-[11px] text-charcoal-600">
-                              {cand.preferredLocality}, {cand.currentCity}
-                            </p>
+                {recommendedProfiles.length > 0 ? (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {recommendedProfiles.slice(0, 3).map((cand) => {
+                      const rep = calculateCompatibility(currentUser, cand);
+                      return (
+                        <div
+                          key={cand.id}
+                          className="rounded-2xl border border-cream-200 bg-cream-50/50 p-4 flex flex-col justify-between space-y-3"
+                        >
+                          <div className="flex items-center gap-3">
+                            <img
+                              src={cand.photos[0]}
+                              alt={cand.fullName}
+                              loading="lazy"
+                              className="h-14 w-14 rounded-2xl object-cover"
+                            />
+                            <div>
+                              <span className="inline-block rounded-full bg-lavender-100 px-2.5 py-0.5 text-[10px] font-extrabold text-lavender-700">
+                                {rep.overallScore}% Compatible
+                              </span>
+                              <h3 className="text-sm font-extrabold text-charcoal-900 mt-0.5">
+                                {cand.fullName}, {cand.age}
+                              </h3>
+                              <p className="text-[11px] text-charcoal-600">
+                                {cand.preferredLocality}, {cand.currentCity}
+                              </p>
+                            </div>
+                          </div>
+                          <p className="text-xs text-charcoal-700 line-clamp-2">{rep.summaryText}</p>
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAiTargetCandidateId(cand.id);
+                                setActiveTab('roomie-ai');
+                              }}
+                              className="flex-1 rounded-xl border border-cream-300 bg-white py-2 text-xs font-bold text-charcoal-800 hover:bg-cream-100"
+                            >
+                              AI Report
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveChatPartnerId(cand.id);
+                                setActiveTab('messages');
+                              }}
+                              className="flex-1 rounded-xl bg-charcoal-900 py-2 text-xs font-bold text-white hover:bg-lavender-600"
+                            >
+                              Message
+                            </button>
                           </div>
                         </div>
-                        <p className="text-xs text-charcoal-700 line-clamp-2">{rep.summaryText}</p>
-                        <div className="flex gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAiTargetCandidateId(cand.id);
-                              setActiveTab('roomie-ai');
-                            }}
-                            className="flex-1 rounded-xl border border-cream-300 bg-white py-2 text-xs font-bold text-charcoal-800 hover:bg-cream-100"
-                          >
-                            AI Report
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveChatPartnerId(cand.id);
-                              setActiveTab('messages');
-                            }}
-                            className="flex-1 rounded-xl bg-charcoal-900 py-2 text-xs font-bold text-white hover:bg-lavender-600"
-                          >
-                            Message
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-dashed border-cream-300 bg-cream-50/60 p-6 text-center space-y-2.5">
+                    <p className="text-sm font-bold text-charcoal-900">
+                      No other registered profiles yet
+                    </p>
+                    <p className="text-xs text-charcoal-600 max-w-md mx-auto">
+                      Fake sample profiles have been removed. Real verified roommates will appear here as members create accounts on Roomie.
+                    </p>
+                    <div className="flex flex-wrap justify-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('profile')}
+                        className="rounded-xl bg-lavender-600 px-4 py-2 text-xs font-bold text-white hover:bg-lavender-700 transition"
+                      >
+                        Complete My Profile
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('rooms')}
+                        className="rounded-xl border border-cream-300 bg-white px-4 py-2 text-xs font-bold text-charcoal-800 hover:bg-cream-100 transition"
+                      >
+                        Browse / Post Rooms
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -1194,7 +1243,7 @@ export function App() {
               activeSplitAccountId={activeSplitAccountId}
               onSelectSplitAccount={(id) => setActiveSplitAccountId(id)}
               onOpenCreateSplitModal={() => {
-                setSplitModalInitialPartner(matchedProfiles[0] || candidates[0]);
+                setSplitModalInitialPartner(matchedProfiles[0] || recommendedProfiles[0] || null);
                 setSplitModalOpen(true);
               }}
               onTopUpSplitPool={(accountId, amount) => {
